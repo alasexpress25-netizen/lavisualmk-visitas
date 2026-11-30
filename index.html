@@ -125,7 +125,7 @@ dialog::backdrop{background:#0008}
     <div><label>Contacto (dueño)</label><input id="contacto"></div>
   </div>
   <div class="row">
-    <div><label>Teléfono</label><input id="telefono" inputmode="tel"></div>
+    <div><label>Teléfono</label><div style="display:flex;gap:6px"><input id="telefono" inputmode="tel" style="flex:1;min-width:0"><select id="tel_tipo" style="width:auto"><option value="">Auto</option><option value="whatsapp">WhatsApp</option><option value="fijo">Fijo</option></select></div></div>
     <div><label>Instagram</label><input id="instagram" placeholder="@usuario"></div>
   </div>
   <label>Facebook</label><input id="facebook" placeholder="página o link">
@@ -166,7 +166,7 @@ dialog::backdrop{background:#0008}
 <script>
 const sb = supabase.createClient('https://redaqqxoeciycqgjhpbv.supabase.co','sb_publishable_XYeljNeSm2awnovoTvzXiQ_va4cFyvU');
 const $ = id => document.getElementById(id);
-const FIELDS = ['negocio','rubro','contacto','telefono','instagram','facebook','web','ciudad','distancia_km','direccion','fuente','fecha_visita','canal','estado','servicio_ofrecido','que_dijo','objecion','proximo_paso','fecha_seguimiento','notas'];
+const FIELDS = ['negocio','rubro','contacto','telefono','tel_tipo','instagram','facebook','web','ciudad','distancia_km','direccion','fuente','fecha_visita','canal','estado','servicio_ofrecido','que_dijo','objecion','proximo_paso','fecha_seguimiento','notas'];
 const ESTADOS = ['pendiente','contactado','interesado','negociando','cerrado','rechazado'];
 const TITLES = {home:'Inicio',clientes:'Clientes',datos:'Datos para Claude'};
 let rows = [], editId = null, filtro = 'pendiente', fCiudad = 'todas', fServ = 'todos';
@@ -284,14 +284,14 @@ if (HAS_CIUDAD){ const o = document.createElement('option'); o.value = 'dist'; o
 $('q').oninput = renderClientes;
 
 /* whatsapp */
-function phone(t){
+function phone(t, tipo){
   if (!t) return null;
   let d = t.replace(/\D/g,''); if (d.startsWith('55') && d.length >= 12) d = d.slice(2);
   if (d.length < 10 || d.length > 11) return null;
-  return {num:'55'+d, mobile: d.length===11 && d[2]==='9'};
+  return {num:'55'+d, mobile: tipo==='whatsapp' ? true : tipo==='fijo' ? false : (d.length===11 && d[2]==='9')};
 }
 function waBtn(r){
-  const n = phone(r.telefono); if (!n) return null;
+  const n = phone(r.telefono, r.tel_tipo); if (!n) return null;
   const b = document.createElement('button');
   if (n.mobile){ b.className = 'wa sm'; b.textContent = 'WhatsApp'; b.onclick = ev => { ev.stopPropagation(); openWa(r,n.num); }; }
   else { b.className = 'sec sm'; b.textContent = 'Llamar'; b.onclick = ev => { ev.stopPropagation(); location.href = 'tel:+'+n.num; }; }
@@ -353,8 +353,8 @@ function openForm(r){
   $('dlg').showModal();
 }
 $('btnContacto').onclick = () => {
-  const n = phone($('telefono').value.trim());
-  if (!n || !n.mobile){ $('fmsg').textContent = 'Escribe un celular válido en Teléfono (con DDD).'; $('fmsg').className = 'msg er'; return; }
+  const n = phone($('telefono').value.trim(), $('tel_tipo').value);
+  if (!n || !n.mobile){ $('fmsg').textContent = 'Escribe un celular válido en Teléfono (con DDD) y marca el tipo WhatsApp.'; $('fmsg').className = 'msg er'; return; }
   $('fmsg').textContent = '';
   openWa({negocio:$('negocio').value.trim() || 'seu negócio', contacto:$('contacto').value.trim(), estado:'nuevo'}, n.num, 'contacto');
 };
@@ -363,7 +363,7 @@ const sTxt = () => ($('negocio').value.trim()+' '+$('ciudad').value.trim()).trim
 $('btnSIg').onclick = () => { if (!sTxt()){ $('fmsg').textContent='Escribe el nombre del negocio.'; $('fmsg').className='msg er'; return; } $('fmsg').textContent=''; gsearch('site:instagram.com '+sTxt()); };
 $('btnSFb').onclick = () => { if (!sTxt()){ $('fmsg').textContent='Escribe el nombre del negocio.'; $('fmsg').className='msg er'; return; } $('fmsg').textContent=''; gsearch('site:facebook.com '+sTxt()); };
 $('btnSTel').onclick = () => {
-  const n = phone($('telefono').value.trim());
+  const n = phone($('telefono').value.trim(), $('tel_tipo').value);
   if (!n){ $('fmsg').textContent = 'Escribe un teléfono válido (con DDD).'; $('fmsg').className = 'msg er'; return; }
   $('fmsg').textContent = '';
   const d = n.num.slice(2), ddd = d.slice(0,2), r = d.slice(2), f = r.slice(0,-4)+'-'+r.slice(-4);
@@ -404,7 +404,7 @@ function buildMd(){
   const f = (k,v) => v!==null && v!=='' && v!==undefined ? '- '+k+': '+v : null;
   rows.slice().sort((a,b) => (b.fecha_visita||'').localeCompare(a.fecha_visita||'')).forEach(r => {
     L.push('','### '+r.negocio+' — '+r.estado);
-    [f('Fecha',r.fecha_visita),f('Canal',r.canal),f('Rubro',r.rubro),f('Contacto',r.contacto),f('Teléfono',r.telefono),f('Instagram',r.instagram),f('Facebook',r.facebook),f('Ciudad',r.ciudad),f('Distancia (km)',r.distancia_km),f('Web',r.web),f('Fuente',r.fuente),f('Dirección',r.direccion),
+    [f('Fecha',r.fecha_visita),f('Canal',r.canal),f('Rubro',r.rubro),f('Contacto',r.contacto),f('Teléfono',r.telefono),f('Tipo de teléfono',r.tel_tipo),f('Instagram',r.instagram),f('Facebook',r.facebook),f('Ciudad',r.ciudad),f('Distancia (km)',r.distancia_km),f('Web',r.web),f('Fuente',r.fuente),f('Dirección',r.direccion),
      '- Habló con el dueño: '+(r.hablo_con_dueno?'sí':'no'),f('Servicio ofrecido',r.servicio_ofrecido),f('Qué dijo',r.que_dijo),f('Objeción',r.objecion),
      f('Próximo paso',r.proximo_paso),f('Seguimiento',r.fecha_seguimiento),f('Notas',r.notas)].filter(Boolean).forEach(x => L.push(x));
   });
