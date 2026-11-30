@@ -61,6 +61,7 @@ main{padding:12px;max-width:760px;margin:auto}
 dialog{border:1px solid var(--bd);border-radius:12px;background:var(--card);color:var(--tx);width:min(560px,94vw);max-height:92vh;padding:14px}
 dialog::backdrop{background:#0008}
 #md{width:100%;min-height:340px;font:12px/1.4 ui-monospace,monospace}
+.fbar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}.fbar select{width:auto;flex:1 1 130px}
 </style>
 </head>
 <body>
@@ -89,12 +90,19 @@ dialog::backdrop{background:#0008}
 
   <main>
     <section id="v-home">
-      <div class="card"><b id="segT">Por contactar</b><div id="seg"></div></div>
-      <div class="card"><div id="chips" class="chips"></div><div id="hlist"></div></div>
+      <div class="card"><div id="chips"></div></div>
+      <div class="card"><b id="segT"></b><div id="seg"></div></div>
     </section>
 
     <section id="v-clientes" hidden>
       <div class="top"><input id="q" placeholder="Buscar negocio, rubro, contacto..."><button id="btnAdd">+ Nuevo</button></div>
+      <div class="fbar">
+        <select id="cSort"><option value="az">Orden: A-Z</option><option value="rubro">Orden: rubro</option><option value="rec">Orden: más recientes</option></select>
+        <select id="cEstado"><option value="todos">Estado: todos</option><option>pendiente</option><option>contactado</option><option>interesado</option><option>negociando</option><option>cerrado</option><option>rechazado</option></select>
+        <select id="cTel"><option value="todos">Teléfono: todos</option><option value="con">Con teléfono</option><option value="sin">Sin teléfono</option></select>
+        <select id="cIg"><option value="todos">Instagram: todos</option><option value="con">Con Instagram</option><option value="sin">Sin Instagram</option></select>
+      </div>
+      <small id="cCount" style="display:block;margin:-4px 0 8px;color:var(--mu,#8b949e)"></small>
       <div class="card"><div id="clist"></div></div>
     </section>
 
@@ -161,7 +169,7 @@ const $ = id => document.getElementById(id);
 const FIELDS = ['negocio','rubro','contacto','telefono','instagram','facebook','web','ciudad','distancia_km','direccion','fuente','fecha_visita','canal','estado','servicio_ofrecido','que_dijo','objecion','proximo_paso','fecha_seguimiento','notas'];
 const ESTADOS = ['pendiente','contactado','interesado','negociando','cerrado','rechazado'];
 const TITLES = {home:'Inicio',clientes:'Clientes',datos:'Datos para Claude'};
-let rows = [], editId = null, filtro = 'todos', fCiudad = 'todas', fServ = 'todos';
+let rows = [], editId = null, filtro = 'pendiente', fCiudad = 'todas', fServ = 'todos';
 const hoy = () => new Date().toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'});
 
 /* navegación */
@@ -180,11 +188,11 @@ $('ov').onclick = () => menu(false);
 
 /* datos */
 async function load(){
-  const {data,error} = await sb.from('lv_prospectos').select('*').order('created_at',{ascending:false});
+  const {data,error} = await sb.from('lv_prospectos').select('*').order('created_at',{ascending:false}).order('negocio',{ascending:true});
   if (error){ alert(error.message); return; }
   rows = data; renderAll();
 }
-function renderAll(){ renderSeg(); renderChips(); renderList($('hlist'), rows.filter(r => (filtro==='todos'||r.estado===filtro) && pass(r)), 'wa'); renderClientes(); if(!$('v-datos').hidden) buildMd(); }
+function renderAll(){ renderSeg(); renderChips(); renderClientes(); if(!$('v-datos').hidden) buildMd(); }
 
 function item(r, acts){
   const d = document.createElement('div'); d.className = 'it';
@@ -213,36 +221,66 @@ function renderList(el, list, acts){
   if (!list.length){ el.textContent = 'Sin registros.'; return; }
   list.forEach(r => el.appendChild(item(r,acts)));
 }
-const pass = r => (fCiudad==='todas'||r.ciudad===fCiudad) && (fServ==='todos'||(r.servicio_ofrecido||'')===fServ);
+const HAS_CIUDAD = FIELDS.includes('ciudad');
+const pass = r => !HAS_CIUDAD || ((fCiudad==='todas'||r.ciudad===fCiudad) && (fServ==='todos'||(r.servicio_ofrecido||'')===fServ));
+const BYNAME = (a,b) => (a.negocio||'').localeCompare(b.negocio||'');
+const hasTxt = v => !!(v && String(v).trim());
 function chipRow(c, items, cur, set){
   const d = document.createElement('div'); d.className = 'chips';
   items.forEach(([k,label,n]) => { const b = document.createElement('button'); b.className = 'chip'+(cur===k?' on':''); b.textContent = label+' '+n; b.onclick = () => { set(k); renderAll(); }; d.appendChild(b); });
   c.appendChild(d);
 }
 function renderChips(){
-  const c = $('chips'); c.textContent = ''; c.style.display = 'block';
-  const cnt = f => rows.filter(f).length;
-  chipRow(c, ['todos',...ESTADOS].map(e => [e,e,e==='todos'?rows.length:cnt(r => r.estado===e)]), filtro, k => filtro = k);
+  const c = $('chips'); c.textContent = '';
+  const cnt = f => rows.filter(r => pass(r) && f(r)).length;
+  chipRow(c, ['todos',...ESTADOS].map(e => [e,e,e==='todos'?cnt(() => true):cnt(r => r.estado===e)]), filtro, k => filtro = k);
+  if (!HAS_CIUDAD) return;
   const cs = [...new Set(rows.map(r => r.ciudad).filter(Boolean))].sort();
-  chipRow(c, [['todas','todas',rows.length],...cs.map(x => [x,x,cnt(r => r.ciudad===x)])], fCiudad, k => fCiudad = k);
+  chipRow(c, [['todas','todas',rows.length],...cs.map(x => [x,x,rows.filter(r => r.ciudad===x).length])], fCiudad, k => fCiudad = k);
   const sv = {bot:'bot',biolink:'biolink',trafego:'tráfego',redes:'redes',video:'video',site:'sitio'};
-  chipRow(c, [['todos','servicio',rows.length],...Object.entries(sv).map(([k,l]) => [k,l,cnt(r => r.servicio_ofrecido===k)])], fServ, k => fServ = k);
+  chipRow(c, [['todos','servicio',rows.length],...Object.entries(sv).map(([k,l]) => [k,l,rows.filter(r => r.servicio_ofrecido===k).length])], fServ, k => fServ = k);
 }
 function renderSeg(){
   const el = $('seg'); el.textContent = '';
   const h = hoy();
-  // Solo los que faltan por contactar (estado pendiente). Primero los que tienen fecha de seguimiento (atrasados arriba).
-  const l = rows.filter(r => r.estado === 'pendiente' && pass(r))
-                .sort((a,b) => (a.fecha_seguimiento||'9999').localeCompare(b.fecha_seguimiento||'9999')) || (a.distancia_km??999)-(b.distancia_km??999);
-  $('segT').textContent = 'Por contactar ('+l.length+')';
-  if (!l.length){ el.textContent = 'No hay pendientes por contactar.'; return; }
-  l.forEach(r => { const d = item(r,'wa'); if (r.fecha_seguimiento && r.fecha_seguimiento < h) d.querySelector('small').classList.add('late'); el.appendChild(d); });
+  const l = rows.filter(r => (filtro==='todos'||r.estado===filtro) && pass(r))
+    .sort((a,b) => (a.fecha_seguimiento||'9999').localeCompare(b.fecha_seguimiento||'9999') || (a.distancia_km??999)-(b.distancia_km??999) || BYNAME(a,b));
+  $('segT').textContent = (filtro==='pendiente' ? 'Por contactar' : filtro==='todos' ? 'Todos' : filtro)+' ('+l.length+')';
+  if (!l.length){ el.textContent = 'No hay registros con este filtro.'; return; }
+  l.forEach(r => { const d = item(r,'wa'); if (r.fecha_seguimiento && r.fecha_seguimiento < h && !['cerrado','rechazado'].includes(r.estado)) d.querySelector('small').classList.add('late'); el.appendChild(d); });
+}
+const SORTS = {
+  az: BYNAME,
+  rubro: (a,b) => (a.rubro||'~').localeCompare(b.rubro||'~') || BYNAME(a,b),
+  rec: (a,b) => (b.created_at||'').localeCompare(a.created_at||'') || BYNAME(a,b),
+  dist: (a,b) => (a.distancia_km??999)-(b.distancia_km??999) || BYNAME(a,b)
+};
+function fillCiudad(){
+  if (!HAS_CIUDAD) return;
+  let s = $('cCiudad');
+  if (!s){ s = document.createElement('select'); s.id = 'cCiudad'; s.onchange = renderClientes; $('cIg').after(s); }
+  const cur = s.value || 'todas';
+  const cs = [...new Set(rows.map(r => r.ciudad).filter(Boolean))].sort();
+  s.textContent = '';
+  [['todas','Ciudad: todas'],...cs.map(c => [c,c])].forEach(([v,t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; s.appendChild(o); });
+  s.value = (cur==='todas' || cs.includes(cur)) ? cur : 'todas';
 }
 function renderClientes(){
+  fillCiudad();
   const q = $('q').value.trim().toLowerCase();
-  const l = rows.filter(r => !q || [r.negocio,r.rubro,r.contacto,r.telefono,r.ciudad,r.servicio_ofrecido].join(' ').toLowerCase().includes(q));
+  const est = $('cEstado').value, tel = $('cTel').value, ig = $('cIg').value, ci = $('cCiudad') ? $('cCiudad').value : 'todas';
+  const l = rows.filter(r =>
+    (!q || [r.negocio,r.rubro,r.contacto,r.telefono,r.instagram,r.ciudad,r.servicio_ofrecido].join(' ').toLowerCase().includes(q)) &&
+    (est==='todos' || r.estado===est) &&
+    (tel==='todos' || (tel==='con') === hasTxt(r.telefono)) &&
+    (ig==='todos' || (ig==='con') === hasTxt(r.instagram)) &&
+    (ci==='todas' || r.ciudad===ci)
+  ).sort(SORTS[$('cSort').value] || BYNAME);
+  $('cCount').textContent = l.length+' de '+rows.length;
   renderList($('clist'), l, true);
 }
+['cSort','cEstado','cTel','cIg'].forEach(id => $(id).onchange = renderClientes);
+if (HAS_CIUDAD){ const o = document.createElement('option'); o.value = 'dist'; o.textContent = 'Orden: distancia'; $('cSort').appendChild(o); }
 $('q').oninput = renderClientes;
 
 /* whatsapp */
