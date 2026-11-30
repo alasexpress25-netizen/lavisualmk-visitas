@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#7c3aed">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="LaVisual">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>La Visual MK · Prospectos</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--tx:#1b1f24;--mu:#6a7380;--bd:#dde1e7;--ac:#7c3aed;--ok:#2b8a3e;--er:#c92a2a}
+@media (prefers-color-scheme:dark){:root{--bg:#14171b;--card:#1d2127;--tx:#e8eaed;--mu:#98a2b0;--bd:#2d333b;--ac:#8b5cf6;--ok:#51cf66;--er:#ff6b6b}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,sans-serif}
+h1,h2{margin:0}
+label{display:block;font-size:12px;color:var(--mu);margin:8px 0 2px}
+input,select,textarea,button{font:inherit;width:100%;padding:9px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx)}
+textarea{min-height:60px;resize:vertical}
+button{background:var(--ac);color:#fff;border:0;font-weight:600;cursor:pointer}
+button.sec{background:transparent;color:var(--tx);border:1px solid var(--bd)}
+button.del{background:transparent;color:var(--er);border:1px solid var(--er)}
+button.wa{background:#1fa855}
+button.sm{width:auto;padding:5px 12px;font-size:13px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:12px;margin-bottom:12px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.chk{display:flex;align-items:center;gap:8px;margin-top:10px}.chk input{width:auto}
+.msg{font-size:13px;margin-top:8px;min-height:18px}.ok{color:var(--ok)}.er{color:var(--er)}
+[hidden]{display:none!important}
+#login{max-width:380px;margin:40px auto;padding:0 12px}#login button{margin-top:12px}
+/* layout */
+.bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;background:var(--card);border-bottom:1px solid var(--bd);padding:8px 12px}
+.bar button{width:auto;padding:4px 12px;font-size:20px;background:transparent;color:var(--tx);border:1px solid var(--bd)}
+#side{position:fixed;top:0;bottom:0;left:0;width:230px;background:var(--card);border-right:1px solid var(--bd);padding:14px;transform:translateX(-100%);transition:transform .2s;z-index:20;display:flex;flex-direction:column;gap:6px}
+#side.open{transform:none}
+#side h2{font-size:17px;margin-bottom:8px}
+#side button{text-align:left;background:transparent;color:var(--tx);border:0}
+#side button.on{background:var(--ac);color:#fff}
+#side .out{margin-top:auto;border:1px solid var(--bd)}
+#side #btnInstall{border:1px solid var(--ac);color:var(--ac);margin-top:auto}#side #btnInstall:not([hidden])+.out{margin-top:0}
+.bar{padding-top:max(8px,env(safe-area-inset-top))}
+#ov{position:fixed;inset:0;background:#0006;z-index:10}
+main{padding:12px;max-width:760px;margin:auto}
+@media(min-width:800px){#side{transform:none}#burger,#ov{display:none!important}main{margin-left:250px;max-width:none;margin-right:12px}.bar{padding-left:250px}main>section{max-width:760px}}
+/* lists */
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.chip{width:auto;padding:4px 10px;font-size:13px;font-weight:500;background:transparent;color:var(--tx);border:1px solid var(--bd);border-radius:99px}
+.chip.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+.it{border-top:1px solid var(--bd);padding:10px 0}.it:first-child{border-top:0}
+.it small{display:block;color:var(--mu);white-space:pre-line}
+.tag{font-size:11px;padding:1px 8px;border-radius:99px;border:1px solid var(--bd);margin-left:6px;font-weight:400}
+.acts{display:flex;gap:8px;margin-top:6px}
+.late{color:var(--er)}
+.top{display:flex;gap:8px;margin-bottom:10px}.top input{flex:1}.top button{width:auto}
+dialog{border:1px solid var(--bd);border-radius:12px;background:var(--card);color:var(--tx);width:min(560px,94vw);max-height:92vh;padding:14px}
+dialog::backdrop{background:#0008}
+#md{width:100%;min-height:340px;font:12px/1.4 ui-monospace,monospace}
+</style>
+</head>
+<body>
+
+<section id="login" hidden>
+  <div class="card">
+    <h1>La Visual MK · Prospectos</h1>
+    <label>Email</label><input id="em" type="email" autocomplete="username">
+    <label>Contraseña</label><input id="pw" type="password" autocomplete="current-password">
+    <button id="btnLogin">Entrar</button>
+    <div id="lmsg" class="msg er"></div>
+  </div>
+</section>
+
+<div id="app" hidden>
+  <header class="bar"><button id="burger" aria-label="Menú">☰</button><b id="title">Inicio</b></header>
+  <div id="ov" hidden></div>
+  <nav id="side">
+    <h2>La Visual MK</h2>
+    <button data-v="home">🏠 Inicio</button>
+    <button data-v="clientes">👥 Clientes</button>
+    <button data-v="datos">📄 Datos para Claude</button>
+    <button id="btnInstall" hidden>📲 Instalar app</button>
+    <button class="out" id="btnOut">Salir</button>
+  </nav>
+
+  <main>
+    <section id="v-home">
+      <div class="card"><b id="segT">Por contactar</b><div id="seg"></div></div>
+      <div class="card"><div id="chips" class="chips"></div><div id="hlist"></div></div>
+    </section>
+
+    <section id="v-clientes" hidden>
+      <div class="top"><input id="q" placeholder="Buscar negocio, rubro, contacto..."><button id="btnAdd">+ Nuevo</button></div>
+      <div class="card"><div id="clist"></div></div>
+    </section>
+
+    <section id="v-datos" hidden>
+      <div class="card">
+        <p style="margin:0 0 8px">Resumen completo en Markdown. Cópialo o descárgalo y pásaselo a Claude en un chat nuevo.</p>
+        <div class="row"><button id="btnCopy">Copiar</button><button class="sec" id="btnDown">Descargar .md</button></div>
+        <div id="dmsg" class="msg"></div>
+        <textarea id="md" readonly></textarea>
+      </div>
+    </section>
+  </main>
+</div>
+
+<dialog id="dlg">
+  <b id="ftitle">Nueva visita</b>
+  <label>Negocio *</label><input id="negocio">
+  <div class="row">
+    <div><label>Rubro</label><input id="rubro" placeholder="barbería, taller..."></div>
+    <div><label>Contacto (dueño)</label><input id="contacto"></div>
+  </div>
+  <div class="row">
+    <div><label>Teléfono</label><input id="telefono" inputmode="tel"></div>
+    <div><label>Instagram</label><input id="instagram" placeholder="@usuario"></div>
+  </div>
+  <button class="wa sm" id="btnContacto" style="margin-top:8px">📲 Enviar mi contacto por WhatsApp</button>
+  <div class="row"><div><label>Ciudad</label><input id="ciudad"></div><div><label>Distancia desde Imbituba (km)</label><input id="distancia_km" inputmode="decimal"></div></div><label>Dirección</label><input id="direccion"><div class="row"><div><label>Web</label><input id="web" placeholder="vacío = no tiene"></div><div><label>Fuente</label><input id="fuente" placeholder="Google Maps, Instagram..."></div></div>
+  <div class="row">
+    <div><label>Fecha</label><input id="fecha_visita" type="date"></div>
+    <div><label>Canal</label><select id="canal"><option value="whatsapp">WhatsApp</option><option value="instagram">Instagram DM</option><option value="llamada">Llamada</option><option value="visita">Visita</option><option value="email">Email</option></select></div>
+  </div>
+  <div class="chk"><input id="hablo_con_dueno" type="checkbox"><span>Hablé con el dueño</span></div>
+  <div class="row">
+    <div><label>Estado</label><select id="estado"><option value="pendiente">Pendiente</option><option value="contactado">Contactado</option><option value="interesado">Interesado</option><option value="negociando">Negociando</option><option value="cerrado">Cerrado</option><option value="rechazado">Rechazado</option></select></div>
+    <div><label>Servicio a ofrecer</label><select id="servicio_ofrecido"><option value="">General</option><option value="bot">Bot DMs 24h</option><option value="biolink">Biolink</option><option value="trafego">Tráfego pago</option><option value="redes">Gestión de redes</option><option value="video">Video / filmación</option><option value="site">Sitio web</option></select></div>
+  </div>
+  <label>Qué dijo</label><textarea id="que_dijo"></textarea>
+  <label>Objeción</label><input id="objecion" placeholder="es caro, lo pienso...">
+  <div class="row">
+    <div><label>Próximo paso</label><input id="proximo_paso"></div>
+    <div><label>Fecha de seguimiento</label><input id="fecha_seguimiento" type="date"></div>
+  </div>
+  <label>Notas</label><textarea id="notas"></textarea>
+  <div class="row" style="margin-top:12px"><button id="btnSave">Guardar</button><button class="sec" id="btnCancel">Cancelar</button></div>
+  <div id="fmsg" class="msg"></div>
+</dialog>
+
+<dialog id="dwa">
+  <b id="watitle">WhatsApp</b>
+  <label>Mensaje base</label>
+  <select id="watpl"><option value="primer">Primer contacto</option><option value="seg">Seguimiento</option><option value="oferta">Proposta (depois do interesse)</option><option value="mat">Pedir material (cliente cerrado)</option>
+    <option value="contacto">Guardar mi contacto (en la visita)</option></select>
+  <label>Mensaje (editable)</label><textarea id="watext" style="min-height:230px"></textarea>
+  <div class="chk"><input id="wamark" type="checkbox" checked><span>Marcar como contactado (si estaba pendiente)</span></div>
+  <div class="row" style="margin-top:12px"><button class="wa" id="waGo">Abrir WhatsApp</button><button class="sec" id="waCancel">Cancelar</button></div>
+  <div class="msg" style="color:var(--mu)">Se abre WhatsApp con el mensaje listo; tú tocas Enviar.</div>
+</dialog>
+
+<script>
+const sb = supabase.createClient('https://redaqqxoeciycqgjhpbv.supabase.co','sb_publishable_XYeljNeSm2awnovoTvzXiQ_va4cFyvU');
+const $ = id => document.getElementById(id);
+const FIELDS = ['negocio','rubro','contacto','telefono','instagram','web','ciudad','distancia_km','direccion','fuente','fecha_visita','canal','estado','servicio_ofrecido','que_dijo','objecion','proximo_paso','fecha_seguimiento','notas'];
+const ESTADOS = ['pendiente','contactado','interesado','negociando','cerrado','rechazado'];
+const TITLES = {home:'Inicio',clientes:'Clientes',datos:'Datos para Claude'};
+let rows = [], editId = null, filtro = 'todos', fCiudad = 'todas', fServ = 'todos';
+const hoy = () => new Date().toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'});
+
+/* navegación */
+function go(v){
+  ['home','clientes','datos'].forEach(k => $('v-'+k).hidden = k !== v);
+  document.querySelectorAll('#side [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  $('title').textContent = TITLES[v];
+  menu(false);
+  if (v === 'datos') buildMd();
+  if (location.hash !== '#'+v) history.replaceState(null,'','#'+v);
+}
+function menu(o){ $('side').classList.toggle('open',o); $('ov').hidden = !o; }
+document.querySelectorAll('#side [data-v]').forEach(b => b.onclick = () => go(b.dataset.v));
+$('burger').onclick = () => menu(true);
+$('ov').onclick = () => menu(false);
+
+/* datos */
+async function load(){
+  const {data,error} = await sb.from('lv_prospectos').select('*').order('created_at',{ascending:false});
+  if (error){ alert(error.message); return; }
+  rows = data; renderAll();
+}
+function renderAll(){ renderSeg(); renderChips(); renderList($('hlist'), rows.filter(r => (filtro==='todos'||r.estado===filtro) && pass(r)), 'wa'); renderClientes(); if(!$('v-datos').hidden) buildMd(); }
+
+function item(r, acts){
+  const d = document.createElement('div'); d.className = 'it';
+  const b = document.createElement('b'); b.textContent = r.negocio;
+  const t = document.createElement('span'); t.className = 'tag'; t.textContent = r.estado; b.appendChild(t);
+  const s = document.createElement('small');
+  s.textContent = [r.fecha_visita,r.canal,r.rubro,r.ciudad&&(r.ciudad+(r.distancia_km!=null?' '+r.distancia_km+' km':'')),r.servicio_ofrecido,r.contacto,r.telefono].filter(Boolean).join(' · ')
+    + (r.proximo_paso ? '\n→ '+r.proximo_paso+(r.fecha_seguimiento?' ('+r.fecha_seguimiento+')':'') : '')
+    + (r.objecion ? '\n⚠ '+r.objecion : '');
+  d.append(b,s);
+  const a = document.createElement('div'); a.className = 'acts';
+  if (acts){
+    const w = waBtn(r); if (w) a.appendChild(w);
+    if (acts === true){
+      const e = document.createElement('button'); e.className = 'sec sm'; e.textContent = 'Editar'; e.onclick = () => openForm(r);
+      const x = document.createElement('button'); x.className = 'del sm'; x.textContent = 'Eliminar'; x.onclick = () => del(r);
+      a.append(e,x);
+    }
+  }
+  if (a.childElementCount) d.appendChild(a);
+  if (acts !== true){ d.style.cursor = 'pointer'; d.onclick = () => openForm(r); }
+  return d;
+}
+function renderList(el, list, acts){
+  el.textContent = '';
+  if (!list.length){ el.textContent = 'Sin registros.'; return; }
+  list.forEach(r => el.appendChild(item(r,acts)));
+}
+const pass = r => (fCiudad==='todas'||r.ciudad===fCiudad) && (fServ==='todos'||(r.servicio_ofrecido||'')===fServ);
+function chipRow(c, items, cur, set){
+  const d = document.createElement('div'); d.className = 'chips';
+  items.forEach(([k,label,n]) => { const b = document.createElement('button'); b.className = 'chip'+(cur===k?' on':''); b.textContent = label+' '+n; b.onclick = () => { set(k); renderAll(); }; d.appendChild(b); });
+  c.appendChild(d);
+}
+function renderChips(){
+  const c = $('chips'); c.textContent = ''; c.style.display = 'block';
+  const cnt = f => rows.filter(f).length;
+  chipRow(c, ['todos',...ESTADOS].map(e => [e,e,e==='todos'?rows.length:cnt(r => r.estado===e)]), filtro, k => filtro = k);
+  const cs = [...new Set(rows.map(r => r.ciudad).filter(Boolean))].sort();
+  chipRow(c, [['todas','todas',rows.length],...cs.map(x => [x,x,cnt(r => r.ciudad===x)])], fCiudad, k => fCiudad = k);
+  const sv = {bot:'bot',biolink:'biolink',trafego:'tráfego',redes:'redes',video:'video',site:'sitio'};
+  chipRow(c, [['todos','servicio',rows.length],...Object.entries(sv).map(([k,l]) => [k,l,cnt(r => r.servicio_ofrecido===k)])], fServ, k => fServ = k);
+}
+function renderSeg(){
+  const el = $('seg'); el.textContent = '';
+  const h = hoy();
+  // Solo los que faltan por contactar (estado pendiente). Primero los que tienen fecha de seguimiento (atrasados arriba).
+  const l = rows.filter(r => r.estado === 'pendiente' && pass(r))
+                .sort((a,b) => (a.fecha_seguimiento||'9999').localeCompare(b.fecha_seguimiento||'9999')) || (a.distancia_km??999)-(b.distancia_km??999);
+  $('segT').textContent = 'Por contactar ('+l.length+')';
+  if (!l.length){ el.textContent = 'No hay pendientes por contactar.'; return; }
+  l.forEach(r => { const d = item(r,'wa'); if (r.fecha_seguimiento && r.fecha_seguimiento < h) d.querySelector('small').classList.add('late'); el.appendChild(d); });
+}
+function renderClientes(){
+  const q = $('q').value.trim().toLowerCase();
+  const l = rows.filter(r => !q || [r.negocio,r.rubro,r.contacto,r.telefono,r.ciudad,r.servicio_ofrecido].join(' ').toLowerCase().includes(q));
+  renderList($('clist'), l, true);
+}
+$('q').oninput = renderClientes;
+
+/* whatsapp */
+function phone(t){
+  if (!t) return null;
+  let d = t.replace(/\D/g,''); if (d.startsWith('55') && d.length >= 12) d = d.slice(2);
+  if (d.length < 10 || d.length > 11) return null;
+  return {num:'55'+d, mobile: d.length===11 && d[2]==='9'};
+}
+function waBtn(r){
+  const n = phone(r.telefono); if (!n) return null;
+  const b = document.createElement('button');
+  if (n.mobile){ b.className = 'wa sm'; b.textContent = 'WhatsApp'; b.onclick = ev => { ev.stopPropagation(); openWa(r,n.num); }; }
+  else { b.className = 'sec sm'; b.textContent = 'Llamar'; b.onclick = ev => { ev.stopPropagation(); location.href = 'tel:+'+n.num; }; }
+  return b;
+}
+const hi = r => 'Oi' + (r.contacto ? ', '+r.contacto.split(' ')[0] : '') + ', tudo bem?';
+const SITE = 'lavisualmk.alastecno.com', TEL = '+55 48 99118-0841';
+const GAP = {
+  bot: r => ['você já deixou de responder alguém no Instagram ou no WhatsApp porque estava atendendo cliente, ou fora do horário? Acontece muito. E quem não recebe resposta rápido costuma procurar outro lugar.',
+    'A gente tem um bot que responde as DMs e os comentários do seu negócio 24h por dia, inclusive de madrugada e no fim de semana, com as informações que você definir (serviços, horários, valores).'],
+  biolink: r => ['você já precisou mandar vários links separados para o cliente (WhatsApp, agendamento, localização, cardápio)? Acontece muito, porque a bio do Instagram só aceita um link.',
+    'A gente tem um biolink completo, tipo Linktree só que mais completo: junta tudo numa página só, com a cara do seu negócio. E você mesmo edita os links quando quiser, sem depender de ninguém.'],
+  trafego: r => ['você já impulsionou um post ou investiu em anúncio e ficou sem saber se deu retorno? Acontece muito: aparecem curtidas, mas poucas mensagens de clientes de verdade.',
+    'A gente cuida do tráfego pago do seu negócio: monta e acompanha as campanhas para trazer contatos de gente da região que quer comprar, e te mostra o que está funcionando.'],
+  redes: r => ['você sente que falta tempo para manter as redes do negócio em dia? Acontece muito: o dono está atendendo e o Instagram fica parado semanas.',
+    'A gente cuida das redes do seu negócio: planeja, cria e posta, e ainda responde os clientes. Você foca no atendimento e o perfil não para.'],
+  video: r => ['você tem um negócio que o cliente elogia, mas sente que o Instagram não mostra isso direito? Acontece muito: o trabalho é bom, só que o perfil não passa essa imagem.',
+    'A gente filma e edita vídeos curtos do seu negócio (equipe, ambiente, serviço), no formato certo para Reels e Stories, para mostrar o que você faz de melhor.'],
+  site: r => ['quando alguém procura '+r.negocio+' no Google, o que aparece? Muita gente pesquisa antes de ir, e quem não tem site, ou tem um desatualizado, acaba perdendo cliente para quem aparece melhor.',
+    'A gente cria sites profissionais para negócios da região: bonito no celular, com seus serviços, localização e botão direto para o seu WhatsApp.'],
+  '': r => ['você sente que faz um ótimo trabalho, mas que pouca gente de fora do seu círculo conhece o seu negócio? Acontece muito.',
+    'A gente é uma agência de marketing digital aqui da região: cuidamos de tráfego pago, redes sociais, vídeos, sites e de um bot que atende os clientes nas redes 24h.']
+};
+const gap = r => (GAP[r.servicio_ofrecido || ''] || GAP[''])(r);
+const TPL = {
+  primer: r => { const [q,sol] = gap(r); return hi(r)+' Aqui é o Federico, da La Visual MK 😊\n\nUma pergunta: '+q+'\n\n'+sol+'\n\nDá uma olhada no que fazemos: '+SITE+'\n\nSe fizer sentido, me chama aqui. E se quiser, te mando um diagnóstico gratuito do perfil do seu negócio, sem compromisso.'; },
+  seg: r => hi(r)+' Aqui é o Federico, da La Visual MK. Passando para saber se você conseguiu ver minha mensagem sobre o seu negócio.\n\nSe preferir, te mando um exemplo do que faríamos. Qualquer dúvida, é só falar!',
+  oferta: r => hi(r)+' Que bom que você curtiu! Posso te mandar uma proposta por escrito, com o que faz sentido para o seu negócio e os valores.\n\nSe preferir, a gente faz uma conversa rápida de 10 minutos, por aqui ou por ligação. Qual horário é melhor para você?',
+  contacto: r => hi(r)+' Aqui é o Federico, da La Visual MK. Foi um prazer conversar com você!\n\nSalva meu contato por aqui, assim fica fácil a gente se falar: '+TEL+'.\n\nSite: '+SITE+' 😊',
+  mat: r => hi(r)+' Para começar com o seu negócio, pode me mandar:\n\n• O logo e as cores da marca\n• Fotos e vídeos que quiser usar\n• O @ do Instagram (e acesso, se for o caso)\n• A principal promoção ou serviço a destacar\n• WhatsApp, endereço e horário de atendimento\n\nAssim que receber, já começo. 😊'
+};
+let waRow = null, waNum = null;
+function fillWa(){ $('watext').value = TPL[$('watpl').value](waRow); }
+function openWa(r,num,tpl){
+  waRow = r; waNum = num;
+  $('watitle').textContent = 'WhatsApp · '+r.negocio;
+  $('watpl').value = tpl || (r.estado==='pendiente' ? 'primer' : (r.estado==='cerrado' ? 'mat' : 'seg'));
+  fillWa(); $('dwa').showModal();
+}
+$('watpl').onchange = fillWa;
+$('waCancel').onclick = () => $('dwa').close();
+$('waGo').onclick = async () => {
+  window.open('https://wa.me/'+waNum+'?text='+encodeURIComponent($('watext').value),'_blank');
+  $('dwa').close();
+  if ($('wamark').checked && waRow.id && ['primer','seg'].includes($('watpl').value) && waRow.estado==='pendiente'){
+    const {error} = await sb.from('lv_prospectos').update({estado:'contactado',canal:'whatsapp',updated_at:new Date().toISOString()}).eq('id',waRow.id);
+    if (error) alert(error.message); else load();
+  }
+};
+
+/* formulario (popup) */
+function openForm(r){
+  editId = r ? r.id : null;
+  FIELDS.forEach(f => $(f).value = r ? (r[f] ?? '') : '');
+  if (!r){ $('canal').value='whatsapp'; $('estado').value='pendiente'; $('fecha_visita').value = hoy(); }
+  $('hablo_con_dueno').checked = r ? !!r.hablo_con_dueno : false;
+  $('ftitle').textContent = r ? 'Editando: '+r.negocio : 'Nuevo prospecto';
+  $('fmsg').textContent = '';
+  $('dlg').showModal();
+}
+$('btnContacto').onclick = () => {
+  const n = phone($('telefono').value.trim());
+  if (!n || !n.mobile){ $('fmsg').textContent = 'Escribe un celular válido en Teléfono (con DDD).'; $('fmsg').className = 'msg er'; return; }
+  $('fmsg').textContent = '';
+  openWa({negocio:$('negocio').value.trim() || 'seu negócio', contacto:$('contacto').value.trim(), estado:'nuevo'}, n.num, 'contacto');
+};
+$('btnAdd').onclick = () => openForm(null);
+$('btnCancel').onclick = () => $('dlg').close();
+$('btnSave').onclick = async () => {
+  const p = {};
+  FIELDS.forEach(f => { const v = $(f).value.trim(); p[f] = v===''?null:v; });
+  p.hablo_con_dueno = $('hablo_con_dueno').checked;
+  if (p.distancia_km) p.distancia_km = p.distancia_km.replace(',','.');
+  if (!p.negocio){ $('fmsg').textContent='Falta el nombre del negocio.'; $('fmsg').className='msg er'; return; }
+  p.fecha_visita = p.fecha_visita || hoy(); p.canal = p.canal || 'whatsapp'; p.estado = p.estado || 'pendiente';
+  const q = editId ? sb.from('lv_prospectos').update({...p,updated_at:new Date().toISOString()}).eq('id',editId)
+                   : sb.from('lv_prospectos').insert(p);
+  const {error} = await q;
+  if (error){ $('fmsg').textContent = error.message; $('fmsg').className='msg er'; return; }
+  $('dlg').close(); load();
+};
+async function del(r){
+  if (!confirm('¿Eliminar "'+r.negocio+'"? No se puede deshacer.')) return;
+  const {error} = await sb.from('lv_prospectos').delete().eq('id',r.id);
+  if (error){ alert(error.message); return; }
+  load();
+}
+
+/* datos para Claude */
+function buildMd(){
+  const L = [], n = e => rows.filter(r => r.estado===e).length;
+  L.push('# La Visual MK · Prospectos (radio 50 km desde Imbituba)','Generado: '+new Date().toLocaleString('es-AR',{timeZone:'America/Sao_Paulo'})+' (Brasil)',
+    'Total: '+rows.length+' · '+ESTADOS.map(e => e+' '+n(e)).join(' · '),'');
+  const h = hoy(), seg = rows.filter(r => r.fecha_seguimiento && !['cerrado','rechazado'].includes(r.estado)).sort((a,b) => a.fecha_seguimiento.localeCompare(b.fecha_seguimiento));
+  L.push('## Seguimientos');
+  if (!seg.length) L.push('- (ninguno)');
+  seg.forEach(r => L.push('- '+r.fecha_seguimiento+(r.fecha_seguimiento<h?' (ATRASADO)':'')+' · '+r.negocio+' → '+(r.proximo_paso||'sin próximo paso')));
+  L.push('','## Detalle');
+  const f = (k,v) => v!==null && v!=='' && v!==undefined ? '- '+k+': '+v : null;
+  rows.slice().sort((a,b) => (b.fecha_visita||'').localeCompare(a.fecha_visita||'')).forEach(r => {
+    L.push('','### '+r.negocio+' — '+r.estado);
+    [f('Fecha',r.fecha_visita),f('Canal',r.canal),f('Rubro',r.rubro),f('Contacto',r.contacto),f('Teléfono',r.telefono),f('Instagram',r.instagram),f('Ciudad',r.ciudad),f('Distancia (km)',r.distancia_km),f('Web',r.web),f('Fuente',r.fuente),f('Dirección',r.direccion),
+     '- Habló con el dueño: '+(r.hablo_con_dueno?'sí':'no'),f('Servicio ofrecido',r.servicio_ofrecido),f('Qué dijo',r.que_dijo),f('Objeción',r.objecion),
+     f('Próximo paso',r.proximo_paso),f('Seguimiento',r.fecha_seguimiento),f('Notas',r.notas)].filter(Boolean).forEach(x => L.push(x));
+  });
+  $('md').value = L.join('\n');
+}
+$('btnCopy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('md').value); $('dmsg').textContent='Copiado.'; $('dmsg').className='msg ok'; }
+  catch { $('md').select(); $('dmsg').textContent='Selecciona y copia manualmente.'; $('dmsg').className='msg er'; }
+};
+$('btnDown').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([$('md').value],{type:'text/markdown'}));
+  a.download = 'LaVisual_prospectos_'+hoy()+'.md'; a.click(); URL.revokeObjectURL(a.href);
+};
+
+/* PWA: service worker + instalación */
+if ('serviceWorker' in navigator){
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(()=>{}));
+}
+let instalar = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); instalar = e; $('btnInstall').hidden = false; });
+$('btnInstall').onclick = async () => {
+  if (!instalar) return;
+  instalar.prompt(); await instalar.userChoice; instalar = null; $('btnInstall').hidden = true;
+};
+window.addEventListener('appinstalled', () => { $('btnInstall').hidden = true; });
+
+/* sesión */
+function show(s){
+  $('login').hidden = !!s; $('app').hidden = !s;
+  if (s){ load(); const v = location.hash.slice(1); go(TITLES[v] ? v : 'home'); }
+}
+$('btnLogin').onclick = async () => {
+  const {error} = await sb.auth.signInWithPassword({email:$('em').value.trim(),password:$('pw').value});
+  if (error) $('lmsg').textContent = error.message;
+};
+$('btnOut').onclick = () => sb.auth.signOut();
+sb.auth.onAuthStateChange((_e,s) => show(s));
+sb.auth.getSession().then(({data}) => show(data.session));
+</script>
+</body>
+</html>
