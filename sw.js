@@ -2,7 +2,7 @@
    - Guarda el "cascarón" de la app (HTML, íconos, librería de Supabase) para abrir rápido y sin conexión.
    - NUNCA cachea datos: las llamadas a Supabase (datos y login) siempre van directo a la red.
    - Sube VERSION cada vez que cambies index.html para forzar la actualización. */
-const VERSION = 'v6';
+const VERSION = 'v7';
 const CACHE = 'lavisual-prospectos-' + VERSION;
 const SHELL = [
   './',

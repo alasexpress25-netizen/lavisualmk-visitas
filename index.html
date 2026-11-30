@@ -120,6 +120,8 @@ dialog::backdrop{background:#0008}
     <div><label>Teléfono</label><input id="telefono" inputmode="tel"></div>
     <div><label>Instagram</label><input id="instagram" placeholder="@usuario"></div>
   </div>
+  <label>Facebook</label><input id="facebook" placeholder="página o link">
+  <div class="acts" style="flex-wrap:wrap"><button class="sec sm" id="btnSIg" type="button">🔎 Instagram</button><button class="sec sm" id="btnSFb" type="button">🔎 Facebook</button><button class="sec sm" id="btnSTel" type="button">🔎 Por teléfono</button></div>
   <button class="wa sm" id="btnContacto" style="margin-top:8px">📲 Enviar mi contacto por WhatsApp</button>
   <div class="row"><div><label>Ciudad</label><input id="ciudad"></div><div><label>Distancia desde Imbituba (km)</label><input id="distancia_km" inputmode="decimal"></div></div><label>Dirección</label><input id="direccion"><div class="row"><div><label>Web</label><input id="web" placeholder="vacío = no tiene"></div><div><label>Fuente</label><input id="fuente" placeholder="Google Maps, Instagram..."></div></div>
   <div class="row">
@@ -156,7 +158,7 @@ dialog::backdrop{background:#0008}
 <script>
 const sb = supabase.createClient('https://redaqqxoeciycqgjhpbv.supabase.co','sb_publishable_XYeljNeSm2awnovoTvzXiQ_va4cFyvU');
 const $ = id => document.getElementById(id);
-const FIELDS = ['negocio','rubro','contacto','telefono','instagram','web','ciudad','distancia_km','direccion','fuente','fecha_visita','canal','estado','servicio_ofrecido','que_dijo','objecion','proximo_paso','fecha_seguimiento','notas'];
+const FIELDS = ['negocio','rubro','contacto','telefono','instagram','facebook','web','ciudad','distancia_km','direccion','fuente','fecha_visita','canal','estado','servicio_ofrecido','que_dijo','objecion','proximo_paso','fecha_seguimiento','notas'];
 const ESTADOS = ['pendiente','contactado','interesado','negociando','cerrado','rechazado'];
 const TITLES = {home:'Inicio',clientes:'Clientes',datos:'Datos para Claude'};
 let rows = [], editId = null, filtro = 'todos', fCiudad = 'todas', fServ = 'todos';
@@ -318,6 +320,17 @@ $('btnContacto').onclick = () => {
   $('fmsg').textContent = '';
   openWa({negocio:$('negocio').value.trim() || 'seu negócio', contacto:$('contacto').value.trim(), estado:'nuevo'}, n.num, 'contacto');
 };
+function gsearch(q){ window.open('https://www.google.com/search?q='+encodeURIComponent(q),'_blank','noopener'); }
+const sTxt = () => ($('negocio').value.trim()+' '+$('ciudad').value.trim()).trim();
+$('btnSIg').onclick = () => { if (!sTxt()){ $('fmsg').textContent='Escribe el nombre del negocio.'; $('fmsg').className='msg er'; return; } $('fmsg').textContent=''; gsearch('site:instagram.com '+sTxt()); };
+$('btnSFb').onclick = () => { if (!sTxt()){ $('fmsg').textContent='Escribe el nombre del negocio.'; $('fmsg').className='msg er'; return; } $('fmsg').textContent=''; gsearch('site:facebook.com '+sTxt()); };
+$('btnSTel').onclick = () => {
+  const n = phone($('telefono').value.trim());
+  if (!n){ $('fmsg').textContent = 'Escribe un teléfono válido (con DDD).'; $('fmsg').className = 'msg er'; return; }
+  $('fmsg').textContent = '';
+  const d = n.num.slice(2), ddd = d.slice(0,2), r = d.slice(2), f = r.slice(0,-4)+'-'+r.slice(-4);
+  gsearch('"'+d+'" OR "('+ddd+') '+f+'" OR "'+ddd+' '+f+'" OR "'+n.num+'"');
+};
 $('btnAdd').onclick = () => openForm(null);
 $('btnCancel').onclick = () => $('dlg').close();
 $('btnSave').onclick = async () => {
@@ -353,7 +366,7 @@ function buildMd(){
   const f = (k,v) => v!==null && v!=='' && v!==undefined ? '- '+k+': '+v : null;
   rows.slice().sort((a,b) => (b.fecha_visita||'').localeCompare(a.fecha_visita||'')).forEach(r => {
     L.push('','### '+r.negocio+' — '+r.estado);
-    [f('Fecha',r.fecha_visita),f('Canal',r.canal),f('Rubro',r.rubro),f('Contacto',r.contacto),f('Teléfono',r.telefono),f('Instagram',r.instagram),f('Ciudad',r.ciudad),f('Distancia (km)',r.distancia_km),f('Web',r.web),f('Fuente',r.fuente),f('Dirección',r.direccion),
+    [f('Fecha',r.fecha_visita),f('Canal',r.canal),f('Rubro',r.rubro),f('Contacto',r.contacto),f('Teléfono',r.telefono),f('Instagram',r.instagram),f('Facebook',r.facebook),f('Ciudad',r.ciudad),f('Distancia (km)',r.distancia_km),f('Web',r.web),f('Fuente',r.fuente),f('Dirección',r.direccion),
      '- Habló con el dueño: '+(r.hablo_con_dueno?'sí':'no'),f('Servicio ofrecido',r.servicio_ofrecido),f('Qué dijo',r.que_dijo),f('Objeción',r.objecion),
      f('Próximo paso',r.proximo_paso),f('Seguimiento',r.fecha_seguimiento),f('Notas',r.notas)].filter(Boolean).forEach(x => L.push(x));
   });
