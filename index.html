@@ -257,31 +257,31 @@ function waBtn(r){
   else { b.className = 'sec sm'; b.textContent = 'Llamar'; b.onclick = ev => { ev.stopPropagation(); location.href = 'tel:+'+n.num; }; }
   return b;
 }
-const hi = r => 'Oi' + (r.contacto ? ', '+r.contacto.split(' ')[0] : '') + ', tudo bem?';
+const hi = r => 'Olá' + (r.contacto ? ', '+r.contacto.split(' ')[0] : '') + ', tudo bem?';
 const SITE = 'lavisualmk.alastecno.com', TEL = '+55 48 99118-0841';
 const GAP = {
-  bot: r => ['você já deixou de responder alguém no Instagram ou no WhatsApp porque estava atendendo cliente, ou fora do horário? Acontece muito. E quem não recebe resposta rápido costuma procurar outro lugar.',
-    'A gente tem um bot que responde as DMs e os comentários do seu negócio 24h por dia, inclusive de madrugada e no fim de semana, com as informações que você definir (serviços, horários, valores).'],
-  biolink: r => ['você já precisou mandar vários links separados para o cliente (WhatsApp, agendamento, localização, cardápio)? Acontece muito, porque a bio do Instagram só aceita um link.',
-    'A gente tem um biolink completo, tipo Linktree só que mais completo: junta tudo numa página só, com a cara do seu negócio. E você mesmo edita os links quando quiser, sem depender de ninguém.'],
-  trafego: r => ['você já impulsionou um post ou investiu em anúncio e ficou sem saber se deu retorno? Acontece muito: aparecem curtidas, mas poucas mensagens de clientes de verdade.',
-    'A gente cuida do tráfego pago do seu negócio: monta e acompanha as campanhas para trazer contatos de gente da região que quer comprar, e te mostra o que está funcionando.'],
-  redes: r => ['você sente que falta tempo para manter as redes do negócio em dia? Acontece muito: o dono está atendendo e o Instagram fica parado semanas.',
-    'A gente cuida das redes do seu negócio: planeja, cria e posta, e ainda responde os clientes. Você foca no atendimento e o perfil não para.'],
-  video: r => ['você tem um negócio que o cliente elogia, mas sente que o Instagram não mostra isso direito? Acontece muito: o trabalho é bom, só que o perfil não passa essa imagem.',
-    'A gente filma e edita vídeos curtos do seu negócio (equipe, ambiente, serviço), no formato certo para Reels e Stories, para mostrar o que você faz de melhor.'],
-  site: r => ['quando alguém procura '+r.negocio+' no Google, o que aparece? Muita gente pesquisa antes de ir, e quem não tem site, ou tem um desatualizado, acaba perdendo cliente para quem aparece melhor.',
-    'A gente cria sites profissionais para negócios da região: bonito no celular, com seus serviços, localização e botão direto para o seu WhatsApp.'],
-  '': r => ['você sente que faz um ótimo trabalho, mas que pouca gente de fora do seu círculo conhece o seu negócio? Acontece muito.',
-    'A gente é uma agência de marketing digital aqui da região: cuidamos de tráfego pago, redes sociais, vídeos, sites e de um bot que atende os clientes nas redes 24h.']
+  bot: r => ['você já deixou de responder um cliente no Instagram ou no WhatsApp por estar em atendimento ou fora do horário comercial? Isso é comum, e quem não recebe resposta rápida costuma buscar outra opção.',
+    'Nós temos um bot que responde as mensagens diretas e os comentários do seu negócio 24 horas por dia, inclusive de madrugada e aos fins de semana, com as informações que você definir (serviços, horários e valores).'],
+  biolink: r => ['você já precisou enviar vários links separados aos clientes (WhatsApp, agendamento, localização, cardápio)? Isso é comum, pois a bio do Instagram aceita apenas um link.',
+    'Nós temos um biolink completo, no estilo Linktree, porém com mais recursos: reúne tudo em uma única página, com a identidade do seu negócio. Você mesmo edita os links sempre que quiser, sem depender de terceiros.'],
+  trafego: r => ['você já impulsionou uma publicação ou investiu em anúncios sem conseguir medir o retorno? É comum: aparecem curtidas, mas poucas mensagens de clientes reais.',
+    'Nós cuidamos do tráfego pago do seu negócio: criamos e acompanhamos as campanhas para gerar contatos de pessoas da região interessadas em comprar, e apresentamos o que está funcionando.'],
+  redes: r => ['falta tempo para manter as redes sociais do seu negócio atualizadas? É comum: o responsável está no atendimento e o Instagram fica parado por semanas.',
+    'Nós cuidamos das redes do seu negócio: planejamos, criamos e publicamos o conteúdo, e ainda respondemos aos clientes. Você se dedica ao atendimento e o perfil se mantém ativo.'],
+  video: r => ['seu negócio é elogiado pelos clientes, mas o Instagram não reflete isso como deveria? É comum: o trabalho é bom, mas o perfil não transmite essa imagem.',
+    'Nós filmamos e editamos vídeos curtos do seu negócio (equipe, ambiente e serviços), no formato ideal para Reels e Stories, para destacar o seu diferencial.'],
+  site: r => ['quando alguém pesquisa '+r.negocio+' no Google, o que aparece? Muitas pessoas pesquisam antes de visitar, e quem não tem site, ou tem um desatualizado, acaba perdendo clientes para quem aparece melhor.',
+    'Nós criamos sites profissionais para negócios da região: com ótima visualização no celular, seus serviços, localização e botão direto para o WhatsApp.'],
+  '': r => ['seu negócio realiza um ótimo trabalho, mas ainda é pouco conhecido fora do seu círculo de clientes? Isso é comum.',
+    'Nós somos uma agência de marketing digital da região: cuidamos de tráfego pago, redes sociais, vídeos, sites e de um bot que atende os clientes nas redes 24 horas por dia.']
 };
 const gap = r => (GAP[r.servicio_ofrecido || ''] || GAP[''])(r);
 const TPL = {
-  primer: r => { const [q,sol] = gap(r); return hi(r)+' Aqui é o Federico, da La Visual MK 😊\n\nUma pergunta: '+q+'\n\n'+sol+'\n\nDá uma olhada no que fazemos: '+SITE+'\n\nSe fizer sentido, me chama aqui. E se quiser, te mando um diagnóstico gratuito do perfil do seu negócio, sem compromisso.'; },
-  seg: r => hi(r)+' Aqui é o Federico, da La Visual MK. Passando para saber se você conseguiu ver minha mensagem sobre o seu negócio.\n\nSe preferir, te mando um exemplo do que faríamos. Qualquer dúvida, é só falar!',
-  oferta: r => hi(r)+' Que bom que você curtiu! Posso te mandar uma proposta por escrito, com o que faz sentido para o seu negócio e os valores.\n\nSe preferir, a gente faz uma conversa rápida de 10 minutos, por aqui ou por ligação. Qual horário é melhor para você?',
-  contacto: r => hi(r)+' Aqui é o Federico, da La Visual MK. Foi um prazer conversar com você!\n\nSalva meu contato por aqui, assim fica fácil a gente se falar: '+TEL+'.\n\nSite: '+SITE+' 😊',
-  mat: r => hi(r)+' Para começar com o seu negócio, pode me mandar:\n\n• O logo e as cores da marca\n• Fotos e vídeos que quiser usar\n• O @ do Instagram (e acesso, se for o caso)\n• A principal promoção ou serviço a destacar\n• WhatsApp, endereço e horário de atendimento\n\nAssim que receber, já começo. 😊'
+  primer: r => { const [q,sol] = gap(r); return hi(r)+' Meu nome é Federico, da La Visual MK.\n\nGostaria de fazer uma pergunta: '+q+'\n\n'+sol+'\n\nConheça um pouco do nosso trabalho em '+SITE+'.\n\nCaso faça sentido para você, estou à disposição por aqui. Se preferir, posso lhe enviar um diagnóstico gratuito do perfil do seu negócio, sem compromisso.'; },
+  seg: r => hi(r)+' Meu nome é Federico, da La Visual MK. Estou entrando em contato para saber se você conseguiu ver minha mensagem sobre o seu negócio.\n\nSe preferir, posso lhe enviar um exemplo do que faríamos. Fico à disposição para qualquer dúvida.',
+  oferta: r => hi(r)+' Fico feliz que tenha gostado! Posso lhe enviar uma proposta por escrito, com o que faz sentido para o seu negócio e os respectivos valores.\n\nSe preferir, podemos agendar uma conversa de 10 minutos, por aqui ou por ligação. Qual horário seria melhor para você?',
+  contacto: r => hi(r)+' Meu nome é Federico, da La Visual MK. Foi um prazer conversar com você.\n\nSugiro salvar meu contato para facilitar nossa comunicação: '+TEL+'.\n\nSite: '+SITE,
+  mat: r => hi(r)+' Para darmos início ao trabalho com o seu negócio, solicito o envio dos seguintes itens:\n\n• Logo e cores da marca\n• Fotos e vídeos que deseja utilizar\n• @ do Instagram (e o acesso, se for o caso)\n• Principal promoção ou serviço a ser destacado\n• WhatsApp, endereço e horário de atendimento\n\nAssim que recebermos o material, daremos início ao trabalho.'
 };
 let waRow = null, waNum = null;
 function fillWa(){ $('watext').value = TPL[$('watpl').value](waRow); }
