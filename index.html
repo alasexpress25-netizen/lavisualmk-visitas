@@ -132,7 +132,7 @@ dialog::backdrop{background:#0008}
 
     <section id="v-buscar" hidden>
       <div class="card">
-        <p style="margin:0 0 8px"><b>Rutina semanal para conseguir clientes nuevos.</b> Elige el anillo de distancia, copia la rutina y pégala en un chat de Claude con Supabase conectado. Claude revisa el historial, busca, descarta cadenas grandes y repetidos, y carga solo los nuevos.</p>
+        <p style="margin:0 0 8px"><b>Rutina semanal para conseguir clientes nuevos.</b> Elige el anillo de distancia, copia la rutina y pégala en un chat de Claude con Supabase conectado. Versión liviana: máx. 12 búsquedas y 25 negocios por corrida, carga en un solo INSERT.</p>
         <div id="bhist"></div>
         <div id="bsug" class="msg"></div>
         <div style="margin-top:8px"><label>Rubro</label><select id="bRubro"></select><div id="bprog" class="msg"></div></div>
@@ -801,35 +801,27 @@ function bTxt(){
   const hist = busq.length ? busq.map(b => '- '+b.rubro+': '+Number(b.km_desde)+' a '+Number(b.km_hasta)+' km ('+new Date(b.created_at).toLocaleDateString('es-AR',{timeZone:'America/Sao_Paulo'})+', '+b.nuevos+' nuevos)').join('\n') : '- (ninguna)';
   $('bTxt').value = [
 '# RUTINA SEMANAL · Clientes nuevos para La Visual MK',
+'Supabase: redaqqxoeciycqgjhpbv · tablas lv_prospectos y lv_busquedas.',
+'Centro: Imbituba, SC. Rubro: '+(rb==='todos'?'\"todos\"':'\"'+rb+'\"')+'. Anillo: '+d+' a '+hh+' km.',
 '',
-'Proyecto Supabase: redaqqxoeciycqgjhpbv · tablas: lv_prospectos y lv_busquedas.',
-'Centro de referencia: Imbituba, SC (centro). Rubro: '+(rb==='todos'?'TODOS':'"'+rb+'"')+'. Anillo pedido: '+d+' a '+hh+' km.',
+'REGLAS DE EFICIENCIA (obligatorias)',
+'- Elige tú, sin buscar, 3 a 5 localidades que caigan dentro del anillo (distancia aproximada desde Imbituba). No gastes búsquedas en calcular distancias.',
+'- Máximo 12 búsquedas web en total: 2 o 3 consultas por localidad'+(rb==='todos'?', con rubros mezclados (ej. \"comércio [localidad] telefone\").':', siempre del rubro \"'+rb+'\" (con sinónimos en portugués).'),
+'- No uses web_fetch salvo que sea imprescindible para conseguir un teléfono.',
+'- Objetivo: máximo 25 negocios con teléfono. Al llegar, para de buscar.',
+'- Cero narración entre pasos. Trabaja en silencio y reporta solo al final.',
+'- Si aun así el chat se vuelve pesado, trabaja una localidad por vez y avísame cuál falta.',
 '',
-'## Paso 0 · Conexión',
-'Comprueba que tienes acceso a Supabase (por ejemplo, lista las filas de lv_busquedas). Si NO tienes conexión, detente y pídeme que la conecte. No sigas sin ella.',
-'',
-'## Paso 1 · Verificar que el anillo no se repitió',
-'Lee lv_busquedas. Historial que vio la app al copiar esta rutina (verifica en la base, que es la fuente real):',
+'1. Conexión: ejecuta select id, rubro, km_desde, km_hasta from lv_busquedas. Si falla, detente y pídeme que conecte Supabase. Historial que vio la app al copiar (la base es la fuente real):',
 hist,
-'Si el anillo '+d+'–'+hh+' km (rubro "'+rb+'") se solapa con uno ya hecho, avísame y NO busques. La base también lo bloquea.',
-'',
-'## Paso 2 · Reservar la búsqueda',
-'Inserta una fila en lv_busquedas (rubro "'+rb+'" exactamente así, en minúsculas, km_desde '+d+', km_hasta '+hh+', encontrados 0, nuevos 0) y guarda su id.',
-'',
-'## Paso 3 · Buscar en la web',
-'Busca negocios '+(rb==='todos'?'de TODOS los rubros':'del rubro "'+rb+'" (incluye variantes y sinónimos en portugués)')+' en las localidades que caen dentro del anillo (calcula la distancia aproximada desde el centro de Imbituba). La búsqueda devuelve ~10 resultados por consulta: haz varias consultas por localidad y rubro. Nunca inventes datos: solo teléfonos que veas en una fuente.',
-'',
-'## Paso 4 · Excluir',
-'Descarta las redes grandes: '+CADENAS.join(', ')+', y en general supermercados, puestos de combustible, bancos, farmacias en red, franquicias y cadenas nacionales. Si dudas, déjalo fuera y menciónalo en el reporte.',
-'',
-'## Paso 5 · Evitar repetidos',
-'Compara con lv_prospectos por teléfono normalizado (columna tel_norm: solo dígitos, sin 55) y por nombre (nombre_norm). Inserta solo los nuevos, con "on conflict (tel_norm) where tel_norm <> \'\' do nothing". Solo carga negocios con teléfono; los que no tengan, lístalos aparte sin cargar.',
-'',
-'## Paso 6 · Cargar',
-'Campos: negocio, rubro, telefono (formato +55 48 9XXXX-XXXX), tel_tipo (vacío = auto), instagram, facebook, web, direccion, ciudad, distancia_km (aproximada, número), fuente = "Web (sin verificar)", estado = "pendiente", busqueda_id = id del Paso 2.',
-'',
-'## Paso 7 · Cerrar y reportar',
-'Actualiza la fila de lv_busquedas con encontrados y nuevos reales. Dame un reporte corto: encontrados, nuevos cargados, repetidos descartados, excluidos por ser cadena, sin teléfono, y la lista de los nuevos (negocio, ciudad, km). Al final sugiere el siguiente anillo.'
+'   Si el anillo '+d+'–'+hh+' km (rubro \"'+rb+'\") se solapa con uno ya hecho, avísame y NO busques.',
+'2. Reservar: INSERT en lv_busquedas (rubro \"'+rb+'\" exactamente así, en minúsculas, km_desde '+d+', km_hasta '+hh+', encontrados 0, nuevos 0) RETURNING id.',
+'3. Buscar con los límites de arriba. Solo teléfonos vistos en una fuente; nunca inventar.',
+'4. Excluir: '+CADENAS.join(', ')+', y en general supermercados, combustible, bancos, farmacias en red, franquicias y cadenas nacionales. Si dudas, fuera y lo mencionas.',
+'5. Cargar TODO en un único INSERT multi-fila en lv_prospectos con \"on conflict (tel_norm) where tel_norm <> \'\' do nothing\" y RETURNING negocio, ciudad. No compares antes: la base descarta repetidos. Sin teléfono = no se carga (solo listar).',
+'   Campos: negocio, rubro, telefono (+55 48 9XXXX-XXXX), tel_tipo (vacío = auto), instagram, facebook, web, direccion, ciudad, distancia_km (aprox., número), fuente \"Web (sin verificar)\", estado \"pendiente\", busqueda_id = id del paso 2.',
+'6. Cerrar: UPDATE lv_busquedas con encontrados y nuevos (nuevos = filas devueltas por el RETURNING).',
+'7. Reporte de máx. 10 líneas: encontrados, nuevos, repetidos (encontrados − nuevos), excluidos por cadena, sin teléfono, lista de nuevos (negocio, ciudad, km) y siguiente anillo sugerido.'
   ].join('\n');
   return true;
 }
