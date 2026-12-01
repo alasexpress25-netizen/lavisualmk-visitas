@@ -674,6 +674,14 @@ $('btnContacto').onclick = () => {
 };
 function gsearch(q){ window.open('https://www.google.com/search?q='+encodeURIComponent(q),'_blank','noopener'); }
 const sTxt = () => ($('negocio').value.trim()+' '+$('ciudad').value.trim()).trim();
+/* Instagram: al pegar o salir del campo, deja solo @usuario (acepta link, con o sin @) */
+(function(){
+  const el = $('instagram'); if (!el) return;
+  const fix = () => { const u = igUser(el.value); if (u) el.value = '@'+u; };
+  el.addEventListener('paste', () => setTimeout(fix, 0));
+  el.addEventListener('blur', fix);
+  el.addEventListener('change', fix);
+})();
 $('btnSIg').onclick = () => { if (!$('negocio').value.trim()){ $('fmsg').textContent='Escribe el nombre del negocio.'; $('fmsg').className='msg er'; return; } $('fmsg').textContent=''; gsearch('site:instagram.com '+sTxt()); };
 $('btnSFb').onclick = () => { if (!$('negocio').value.trim()){ $('fmsg').textContent='Escribe el nombre del negocio.'; $('fmsg').className='msg er'; return; } $('fmsg').textContent=''; gsearch('site:facebook.com '+sTxt()); };
 $('btnSTel').onclick = () => {
@@ -688,6 +696,7 @@ $('btnCancel').onclick = () => $('dlg').close();
 $('btnSave').onclick = async () => {
   const p = {};
   FIELDS.forEach(f => { const v = $(f).value.trim(); p[f] = v===''?null:v; });
+  if (p.instagram){ const u = igUser(p.instagram); if (u) p.instagram = '@'+u; }
   p.hablo_con_dueno = $('hablo_con_dueno').checked;
   if (p.distancia_km) p.distancia_km = p.distancia_km.replace(',','.');
   if (!p.negocio){ $('fmsg').textContent='Falta el nombre del negocio.'; $('fmsg').className='msg er'; return; }
