@@ -27,6 +27,9 @@ button{background:var(--ac);color:#fff;border:0;font-weight:600;cursor:pointer}
 button.sec{background:transparent;color:var(--tx);border:1px solid var(--bd)}
 button.del{background:transparent;color:var(--er);border:1px solid var(--er)}
 button.wa{background:#1fa855}
+button.ig{background:linear-gradient(45deg,#f09433,#dc2743 55%,#bc1888)}
+button.fb{background:#1877f2}
+#toast{position:fixed;left:12px;right:12px;bottom:max(14px,env(safe-area-inset-bottom));max-width:420px;margin:auto;background:#1b1f24;color:#fff;padding:10px 14px;border-radius:10px;font-size:14px;z-index:99;box-shadow:0 4px 16px #0006}
 button.sm{width:auto;padding:5px 12px;font-size:13px}
 .card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:12px;margin-bottom:12px}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -154,7 +157,7 @@ dialog::backdrop{background:#0008}
   <div class="row"><div><label>Ciudad</label><input id="ciudad"></div><div><label>Distancia desde Imbituba (km)</label><input id="distancia_km" inputmode="decimal"></div></div><label>Dirección</label><input id="direccion"><div class="row"><div><label>Web</label><input id="web" placeholder="vacío = no tiene"></div><div><label>Fuente</label><input id="fuente" placeholder="Google Maps, Instagram..."></div></div>
   <div class="row">
     <div><label>Fecha</label><input id="fecha_visita" type="date"></div>
-    <div><label>Canal</label><select id="canal"><option value="whatsapp">WhatsApp</option><option value="instagram">Instagram DM</option><option value="llamada">Llamada</option><option value="visita">Visita</option><option value="email">Email</option></select></div>
+    <div><label>Canal</label><select id="canal"><option value="whatsapp">WhatsApp</option><option value="instagram">Instagram DM</option><option value="facebook">Facebook</option><option value="llamada">Llamada</option><option value="visita">Visita</option><option value="email">Email</option></select></div>
   </div>
   <div class="chk"><input id="hablo_con_dueno" type="checkbox"><span>Hablé con el dueño</span></div>
   <div class="row">
@@ -180,7 +183,7 @@ dialog::backdrop{background:#0008}
   <label>Mensaje (editable)</label><textarea id="watext" style="min-height:230px"></textarea>
   <div class="chk"><input id="wamark" type="checkbox" checked><span>Marcar como contactado (si estaba pendiente)</span></div>
   <div class="row" style="margin-top:12px"><button class="wa" id="waGo">Abrir WhatsApp</button><button class="sec" id="waCancel">Cancelar</button></div>
-  <div class="msg" style="color:var(--mu)">Se abre WhatsApp con el mensaje listo; tú tocas Enviar.</div>
+  <div class="msg" id="wanote" style="color:var(--mu)">Se abre WhatsApp con el mensaje listo; tú tocas Enviar.</div>
 </dialog>
 
 <dialog id="dlgP">
@@ -207,6 +210,16 @@ dialog::backdrop{background:#0008}
   <button class="del" id="pDel" style="margin-top:8px">Eliminar servicio</button>
   <div id="pmsg" class="msg"></div>
 </dialog>
+
+<dialog id="dsoc">
+  <b id="soctitle"></b>
+  <label id="soclab"></label>
+  <input id="socin" autocapitalize="none" autocorrect="off" spellcheck="false">
+  <div class="msg" id="socmsg"></div>
+  <div class="row" style="margin-top:12px"><button id="socOk">Guardar y continuar</button><button class="sec" id="socCancel">Cancelar</button></div>
+</dialog>
+
+<div id="toast" hidden></div>
 
 <script>
 const sb = supabase.createClient('https://redaqqxoeciycqgjhpbv.supabase.co','sb_publishable_XYeljNeSm2awnovoTvzXiQ_va4cFyvU');
@@ -253,6 +266,7 @@ function item(r, acts){
   const a = document.createElement('div'); a.className = 'acts';
   if (acts){
     const w = waBtn(r); if (w) a.appendChild(w);
+    socialBtns(r).forEach(x => a.appendChild(x));
     if (acts === true){
       const e = document.createElement('button'); e.className = 'sec sm'; e.textContent = 'Editar'; e.onclick = () => openForm(r);
       const x = document.createElement('button'); x.className = 'del sm'; x.textContent = 'Eliminar'; x.onclick = () => del(r);
@@ -401,10 +415,72 @@ let VNAMES = BASEV.slice();
 const rend = (t,r) => { const v = VARS(r); return t.replace(/\{(\w+)\}/g,(m,k) => k in v ? v[k] : m); };
 const tplTxt = (k,r) => rend(OVR[k] ?? DEF[k], r);
 async function loadTpl(){ const {data} = await sb.from('plantillas_whatsapp').select('clave,texto'); OVR = Object.fromEntries((data||[]).map(x => [x.clave,x.texto])); }
+/* instagram / facebook (DM) */
+let waCanal = 'wa', waHandle = null;
+const CANAL_DB = {wa:'whatsapp', ig:'instagram', fb:'facebook'};
+function igUser(v){
+  if (!v) return null; let t = String(v).trim();
+  const m = t.match(/instagram\.com\/([^\/?#\s]+)/i); if (m) t = m[1];
+  t = t.replace(/^@/,'').replace(/\/$/,'');
+  return /^[A-Za-z0-9._]{1,30}$/.test(t) ? t : null;
+}
+function fbPage(v){
+  if (!v) return null; let t = String(v).trim();
+  const m = t.match(/(?:facebook\.com|fb\.com|m\.me)\/(?:profile\.php\?id=)?([^\/?#\s&]+)/i);
+  if (m) t = m[1]; else if (/^https?:/i.test(t)) return null;
+  t = t.replace(/^@/,'');
+  return /^[A-Za-z0-9.\-]{3,}$/.test(t) ? t : null;
+}
+function toast(t){ const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => el.hidden = true, 7000); }
+function setCanal(c){
+  waCanal = c;
+  const N = {wa:'WhatsApp', ig:'Instagram', fb:'Facebook'};
+  $('waGo').className = c==='wa' ? 'wa' : c;
+  $('waGo').textContent = c==='wa' ? 'Abrir WhatsApp' : (c==='ig' ? 'Copiar y abrir Instagram' : 'Abrir Messenger');
+  $('wanote').textContent = c==='wa' ? 'Se abre WhatsApp con el mensaje listo; tú tocas Enviar.'
+    : c==='ig' ? 'Se copia el mensaje y se abre el chat de Instagram; lo pegas y tocas Enviar.'
+    : 'Se abre Messenger con el mensaje listo (si no aparece, queda copiado para pegar); tú tocas Enviar.';
+}
+function openSocial(r,c,handle){
+  waRow = r; waNum = null; waHandle = handle; setCanal(c);
+  $('watitle').textContent = (c==='ig'?'Instagram':'Facebook')+' · '+r.negocio+' ('+(c==='ig'?'@':'')+handle+')';
+  $('watpl').value = r.estado==='pendiente' ? 'primer' : (r.estado==='cerrado' ? 'mat' : 'seg');
+  fillWa(); $('dwa').showModal();
+}
+function socialBtns(r){
+  const out = [], ig = igUser(r.instagram), fb = fbPage(r.facebook);
+  const mk = (cls,txt,fn) => { const b = document.createElement('button'); b.className = cls+' sm'; b.textContent = txt; b.onclick = ev => { ev.stopPropagation(); fn(); }; out.push(b); };
+  /* si falta el usuario, el botón sale "+ Instagram" y pide el dato en un popup */
+  if (ig) mk('ig','Instagram',() => openSocial(r,'ig',ig)); else mk('sec','+ Instagram',() => askSocial(r,'ig'));
+  if (fb) mk('fb','Facebook',() => openSocial(r,'fb',fb)); else mk('sec','+ Facebook',() => askSocial(r,'fb'));
+  return out;
+}
+let socRow = null, socC = null;
+function askSocial(r,c){
+  socRow = r; socC = c;
+  $('soctitle').textContent = (c==='ig'?'Instagram':'Facebook')+' · '+r.negocio;
+  $('soclab').textContent = c==='ig' ? 'Este negocio no tiene Instagram guardado. Escribe el @usuario o pega el link:' : 'Este negocio no tiene Facebook guardado. Escribe el nombre de la página o pega el link:';
+  $('socin').placeholder = c==='ig' ? '@usuario' : 'facebook.com/pagina';
+  $('socin').value = ''; $('socmsg').textContent = ''; $('dsoc').showModal();
+  setTimeout(() => $('socin').focus(), 50);
+}
+$('socCancel').onclick = () => $('dsoc').close();
+$('socOk').onclick = async () => {
+  const raw = $('socin').value.trim(), c = socC, r = socRow;
+  const h = c==='ig' ? igUser(raw) : fbPage(raw);
+  if (!h){ $('socmsg').textContent = c==='ig' ? 'Usuario no válido. Ej: @theboxbarbearia o instagram.com/theboxbarbearia' : 'Página no válida. Ej: 101ferragens o facebook.com/101ferragens'; $('socmsg').className = 'msg er'; return; }
+  const campo = c==='ig' ? 'instagram' : 'facebook', val = c==='ig' ? '@'+h : raw;
+  if (r.id){
+    const {error} = await sb.from('lv_prospectos').update({[campo]:val,updated_at:new Date().toISOString()}).eq('id',r.id);
+    if (error){ $('socmsg').textContent = error.message; $('socmsg').className = 'msg er'; return; }
+  }
+  r[campo] = val; $('dsoc').close(); load();
+  openSocial(r,c,h);
+};
 let waRow = null, waNum = null;
 function fillWa(){ $('watext').value = tplTxt($('watpl').value, waRow); }
 function openWa(r,num,tpl){
-  waRow = r; waNum = num;
+  waRow = r; waNum = num; setCanal('wa');
   $('watitle').textContent = 'WhatsApp · '+r.negocio;
   $('watpl').value = tpl || (r.estado==='pendiente' ? 'primer' : (r.estado==='cerrado' ? 'mat' : 'seg'));
   fillWa(); $('dwa').showModal();
@@ -412,10 +488,22 @@ function openWa(r,num,tpl){
 $('watpl').onchange = fillWa;
 $('waCancel').onclick = () => $('dwa').close();
 $('waGo').onclick = async () => {
-  window.open('https://wa.me/'+waNum+'?text='+encodeURIComponent($('watext').value),'_blank');
+  const txt = $('watext').value;
+  if (waCanal === 'wa'){
+    window.open('https://wa.me/'+waNum+'?text='+encodeURIComponent(txt),'_blank');
+  } else {
+    /* Instagram/Facebook: el navegador no permite pre-cargar el texto, así que se copia al portapapeles y se abre el chat */
+    try { if (navigator.clipboard) navigator.clipboard.writeText(txt).catch(()=>{}); } catch(e){}
+    const url = waCanal === 'ig' ? 'https://ig.me/m/'+encodeURIComponent(waHandle)
+                                 : 'https://m.me/'+encodeURIComponent(waHandle)+'?text='+encodeURIComponent(txt);
+    window.open(url,'_blank');
+    toast('Mensaje copiado. En el chat de '+(waCanal==='ig'?'Instagram':'Messenger')+', mantén presionado y elige Pegar.');
+  }
   $('dwa').close();
   if ($('wamark').checked && waRow.id && ['primer','seg'].includes($('watpl').value) && waRow.estado==='pendiente'){
-    const {error} = await sb.from('lv_prospectos').update({estado:'contactado',canal:'whatsapp',updated_at:new Date().toISOString()}).eq('id',waRow.id);
+    const canal = CANAL_DB[waCanal], upd = {estado:'contactado',updated_at:new Date().toISOString()};
+    let {error} = await sb.from('lv_prospectos').update({...upd,canal}).eq('id',waRow.id);
+    if (error) ({error} = await sb.from('lv_prospectos').update(upd).eq('id',waRow.id)); /* por si la columna canal no acepta ese valor */
     if (error) alert(error.message); else load();
   }
 };
