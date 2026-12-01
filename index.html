@@ -84,6 +84,7 @@ dialog::backdrop{background:#0008}
     <button data-v="home">🏠 Inicio</button>
     <button data-v="clientes">👥 Clientes</button>
     <button data-v="mensajes">✏️ Mensajes</button>
+    <button data-v="precios">💲 Precios</button>
     <button data-v="datos">📄 Datos para Claude</button>
     <button id="btnInstall" hidden>📲 Instalar app</button>
     <button class="out" id="btnOut">Salir</button>
@@ -105,6 +106,11 @@ dialog::backdrop{background:#0008}
       </div>
       <small id="cCount" style="display:block;margin:-4px 0 8px;color:var(--mu,#8b949e)"></small>
       <div class="card"><div id="clist"></div></div>
+    </section>
+
+    <section id="v-precios" hidden>
+      <div class="top"><div style="flex:1;align-self:center;color:var(--mu);font-size:13px">Precios y descripciones que usan las variables de los mensajes.</div><button id="pAdd">+ Nuevo</button></div>
+      <div class="card"><div id="plist"></div></div>
     </section>
 
     <section id="v-mensajes" hidden>
@@ -177,23 +183,49 @@ dialog::backdrop{background:#0008}
   <div class="msg" style="color:var(--mu)">Se abre WhatsApp con el mensaje listo; tú tocas Enviar.</div>
 </dialog>
 
+<dialog id="dlgP">
+  <b id="ptitle">Servicio</b>
+  <label>Código (identifica las variables, ej. landing → {landing_precio}) *</label><input id="p_codigo" placeholder="minusculas_y_guiones_bajos">
+  <label>Nombre *</label><input id="p_nombre">
+  <div class="row">
+    <div><label>Precio</label><input id="p_precio" inputmode="decimal"></div>
+    <div><label>Precio máximo (para rangos)</label><input id="p_precio_max" inputmode="decimal"></div>
+  </div>
+  <div class="row">
+    <div><label>Moneda</label><select id="p_moneda"><option value="BRL">R$ (reales)</option><option value="USD">USD</option></select></div>
+    <div><label>Período (ej. mês, sessão)</label><input id="p_periodo" placeholder="vacío = pago único"></div>
+  </div>
+  <div class="row">
+    <div><label>Precio de promoción</label><input id="p_promo" inputmode="decimal"></div>
+    <div><label>Promo válida hasta</label><input id="p_promo_hasta" type="date"></div>
+  </div>
+  <div class="chk"><input id="p_desde" type="checkbox"><span>Mostrar "a partir de"</span></div>
+  <div class="chk"><input id="p_activo" type="checkbox" checked><span>Activo (si no, no genera variables)</span></div>
+  <label>Orden</label><input id="p_orden" inputmode="numeric">
+  <label>Qué incluye (un ítem por línea)</label><textarea id="p_incluye" style="min-height:120px"></textarea>
+  <div class="row" style="margin-top:12px"><button id="pSave">Guardar</button><button class="sec" id="pCancel">Cancelar</button></div>
+  <button class="del" id="pDel" style="margin-top:8px">Eliminar servicio</button>
+  <div id="pmsg" class="msg"></div>
+</dialog>
+
 <script>
 const sb = supabase.createClient('https://redaqqxoeciycqgjhpbv.supabase.co','sb_publishable_XYeljNeSm2awnovoTvzXiQ_va4cFyvU');
 const $ = id => document.getElementById(id);
 const FIELDS = ['negocio','rubro','contacto','telefono','tel_tipo','instagram','facebook','web','ciudad','distancia_km','direccion','fuente','fecha_visita','canal','estado','servicio_ofrecido','que_dijo','objecion','proximo_paso','fecha_seguimiento','notas'];
 const ESTADOS = ['pendiente','contactado','interesado','negociando','cerrado','rechazado'];
-const TITLES = {home:'Inicio',clientes:'Clientes',mensajes:'Mensajes',datos:'Datos para Claude'};
+const TITLES = {home:'Inicio',clientes:'Clientes',mensajes:'Mensajes',precios:'Precios',datos:'Datos para Claude'};
 let rows = [], editId = null, filtro = 'pendiente', fCiudad = 'todas', fServ = 'todos';
 const hoy = () => new Date().toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'});
 
 /* navegación */
 function go(v){
-  ['home','clientes','mensajes','datos'].forEach(k => $('v-'+k).hidden = k !== v);
+  ['home','clientes','mensajes','precios','datos'].forEach(k => $('v-'+k).hidden = k !== v);
   document.querySelectorAll('#side [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === v));
   $('title').textContent = TITLES[v];
   menu(false);
   if (v === 'datos') buildMd();
   if (v === 'mensajes') mLoad();
+  if (v === 'precios') renderPrecios();
   if (location.hash !== '#'+v) history.replaceState(null,'','#'+v);
 }
 function menu(o){ $('side').classList.toggle('open',o); $('ov').hidden = !o; }
@@ -339,8 +371,33 @@ const DEF = {
  "mat": "{saludo} Para darmos início ao trabalho com o seu negócio, solicito o envio dos seguintes itens:\n\n• Logo e cores da marca\n• Fotos e vídeos que deseja utilizar\n• @ do Instagram (e o acesso, se for o caso)\n• Principal promoção ou serviço a ser destacado\n• WhatsApp, endereço e horário de atendimento\n\nAssim que recebermos o material, daremos início ao trabalho."
 };
 let OVR = {};
-const VARS = r => ({saludo:hi(r), negocio:r.negocio||'', contacto:r.contacto||'', sitio:SITE, tel:TEL, pregunta:gap(r)[0], solucion:gap(r)[1]});
-const VNAMES = ["saludo", "negocio", "contacto", "sitio", "tel", "pregunta", "solucion"];
+let PL = {}, SV = [];
+const BASEV = ["saludo", "negocio", "contacto", "sitio", "tel", "pregunta", "solucion"];
+const money = (n,m) => (m==='USD' ? 'USD ' : 'R$ ') + Number(n).toLocaleString('pt-BR',{maximumFractionDigits:2});
+const promoOn = x => x.precio_promo != null && (!x.promo_hasta || x.promo_hasta >= hoy());
+function priceTxt(x, v){
+  let t = money(v, x.moneda);
+  if (x.precio_max != null && Number(v) === Number(x.precio)) t += ' a ' + money(x.precio_max, x.moneda);
+  if (x.desde) t = 'a partir de ' + t;
+  if (x.periodo) t += '/' + x.periodo;
+  return t;
+}
+async function loadPrecios(){
+  const {data,error} = await sb.from('servicios_precios').select('*').eq('activo',true).order('orden');
+  if (error) throw error;
+  SV = data || []; const o = {};
+  SV.forEach(x => { const c = x.codigo;
+    o[c+'_nombre'] = x.nombre;
+    if (x.precio != null) o[c+'_precio_normal'] = priceTxt(x, Number(x.precio));
+    if (promoOn(x)){ o[c+'_precio_promo'] = priceTxt(x, Number(x.precio_promo)); o[c+'_precio'] = o[c+'_precio_promo'];
+      if (x.promo_hasta) o[c+'_promo_hasta'] = x.promo_hasta.split('-').reverse().join('/'); }
+    else if (x.precio != null) o[c+'_precio'] = o[c+'_precio_normal'];
+    o[c+'_incluye'] = (x.incluye||'').split(' · ').map(t => t.trim()).filter(Boolean).map(t => '• '+t).join('\n');
+  });
+  PL = o; VNAMES = BASEV.concat(Object.keys(o)); mHelp();
+}
+const VARS = r => ({...PL, saludo:hi(r), negocio:r.negocio||'', contacto:r.contacto||'', sitio:SITE, tel:TEL, pregunta:gap(r)[0], solucion:gap(r)[1]});
+let VNAMES = BASEV.slice();
 const rend = (t,r) => { const v = VARS(r); return t.replace(/\{(\w+)\}/g,(m,k) => k in v ? v[k] : m); };
 const tplTxt = (k,r) => rend(OVR[k] ?? DEF[k], r);
 async function loadTpl(){ const {data} = await sb.from('plantillas_whatsapp').select('clave,texto'); OVR = Object.fromEntries((data||[]).map(x => [x.clave,x.texto])); }
@@ -366,11 +423,27 @@ $('waGo').onclick = async () => {
 /* editor de mensajes */
 const SAMPLE = {negocio:'Negocio Ejemplo', contacto:'Maria Silva', servicio_ofrecido:''};
 const VHELP = {"saludo": "Saludo con el nombre del contacto. Ej: \"Oi, Maria, tudo bem?\" (sin nombre: \"Oi, tudo bem?\")", "negocio": "Nombre del negocio del cliente", "contacto": "Nombre completo del contacto (dueño)", "sitio": "Tu sitio web (lavisualmk.alastecno.com)", "tel": "Tu teléfono de contacto (+55 48 99118-0841)", "pregunta": "Pregunta inicial que cambia según el servicio ofrecido al cliente", "solucion": "Explicación del servicio que cambia según el servicio ofrecido al cliente"};
-(() => { const el = $('mvars'); const t = document.createElement('div'); t.textContent = 'Variables (toca una para insertarla; se reemplazan al enviar):'; el.appendChild(t);
-  VNAMES.forEach(v => { const d = document.createElement('div'); d.style.margin = '4px 0';
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'sec sm'; b.textContent = '{'+v+'}';
-    b.onclick = () => { const ta = $('mtext'), a = ta.selectionStart, e = ta.selectionEnd; ta.setRangeText('{'+v+'}', a, e, 'end'); ta.focus(); mPrev(); };
-    const x = document.createElement('span'); x.textContent = ' '+VHELP[v]; d.append(b,x); el.appendChild(d); }); })();
+function mHelp(){
+  const el = $('mvars'); el.textContent = '';
+  const ins = v => { const ta = $('mtext'), a = ta.selectionStart, e = ta.selectionEnd; ta.setRangeText('{'+v+'}', a, e, 'end'); ta.focus(); mPrev(); };
+  const btn = v => { const b = document.createElement('button'); b.type = 'button'; b.className = 'sec sm'; b.style.margin = '2px 4px 2px 0'; b.textContent = '{'+v+'}'; b.onclick = () => ins(v); return b; };
+  const t = document.createElement('div'); t.textContent = 'Variables (toca una para insertarla; se reemplazan al enviar):'; el.appendChild(t);
+  BASEV.forEach(v => { const d = document.createElement('div'); d.style.margin = '4px 0';
+    const x = document.createElement('span'); x.textContent = ' '+VHELP[v]; d.append(btn(v),x); el.appendChild(d); });
+  if (!SV.length) return;
+  const det = document.createElement('details'); det.style.marginTop = '8px';
+  const sm = document.createElement('summary'); sm.textContent = 'Precios y servicios ('+SV.length+', leídos de Supabase)'; sm.style.cursor = 'pointer'; det.appendChild(sm);
+  const n = document.createElement('div'); n.style.margin = '6px 0';
+  n.textContent = '_precio = precio vigente (si hay promo activa usa el de promo; si vence, vuelve solo al normal). _precio_normal y _precio_promo dan cada uno. _promo_hasta = fecha fin de la promo. _incluye = lista de lo que incluye. _nombre = nombre del servicio.';
+  det.appendChild(n);
+  SV.forEach(x => { const d = document.createElement('div'); d.style.margin = '8px 0';
+    const b = document.createElement('b'); b.textContent = x.nombre + (promoOn(x) ? ' · EN PROMO' : ''); d.appendChild(b);
+    const sub = document.createElement('div');
+    ['nombre','precio','precio_normal','precio_promo','promo_hasta','incluye'].filter(k => (x.codigo+'_'+k) in PL).forEach(k => sub.appendChild(btn(x.codigo+'_'+k)));
+    d.appendChild(sub); det.appendChild(d); });
+  el.appendChild(det);
+}
+mHelp();
 function mPrev(){ $('mprev').textContent = rend($('mtext').value, SAMPLE); }
 function mLoad(){
   const k = $('mkey').value;
@@ -396,6 +469,79 @@ $('mReset').onclick = async () => {
   const {error} = await sb.from('plantillas_whatsapp').delete().eq('clave',k);
   if (error){ $('mmsg').textContent = error.message; $('mmsg').className = 'msg er'; return; }
   delete OVR[k]; mLoad(); $('mmsg').textContent = 'Restaurado al original.'; $('mmsg').className = 'msg ok';
+};
+
+/* editor de precios */
+let ALLSV = [], pEdit = null;
+const pNum = v => { v = v.trim().replace(',','.'); if (v === '') return null; const n = Number(v); return isNaN(n) ? NaN : n; };
+async function renderPrecios(){
+  const {data,error} = await sb.from('servicios_precios').select('*').order('orden');
+  if (error){ alert(error.message); return; }
+  ALLSV = data || [];
+  const el = $('plist'); el.textContent = '';
+  if (!ALLSV.length){ el.textContent = 'Sin servicios. Toca + Nuevo.'; return; }
+  ALLSV.forEach(x => {
+    const d = document.createElement('div'); d.className = 'it';
+    const b = document.createElement('b'); b.textContent = x.nombre;
+    if (promoOn(x)){ const t = document.createElement('span'); t.className = 'tag'; t.textContent = 'PROMO'+(x.promo_hasta ? ' hasta '+x.promo_hasta.split('-').reverse().join('/') : ''); b.appendChild(t); }
+    if (!x.activo){ const t = document.createElement('span'); t.className = 'tag'; t.textContent = 'inactivo'; b.appendChild(t); }
+    const sm = document.createElement('small');
+    const normal = x.precio != null ? priceTxt(x, Number(x.precio)) : '(sin precio normal)';
+    sm.textContent = normal + (x.precio_promo != null ? '  ·  promo: '+priceTxt(x, Number(x.precio_promo)) : '') + '\n{'+x.codigo+'_precio}';
+    d.append(b, sm);
+    const a = document.createElement('div'); a.className = 'acts';
+    const e = document.createElement('button'); e.className = 'sec sm'; e.textContent = 'Editar'; e.onclick = () => openP(x);
+    a.appendChild(e); d.appendChild(a); el.appendChild(d);
+  });
+}
+function openP(x){
+  pEdit = x || null;
+  $('ptitle').textContent = x ? 'Editando: '+x.nombre : 'Nuevo servicio';
+  $('p_codigo').value = x ? x.codigo : ''; $('p_codigo').disabled = !!x;
+  $('p_nombre').value = x ? x.nombre : '';
+  $('p_precio').value = x && x.precio != null ? x.precio : '';
+  $('p_precio_max').value = x && x.precio_max != null ? x.precio_max : '';
+  $('p_moneda').value = x ? x.moneda : 'BRL';
+  $('p_periodo').value = x ? (x.periodo || '') : '';
+  $('p_promo').value = x && x.precio_promo != null ? x.precio_promo : '';
+  $('p_promo_hasta').value = x ? (x.promo_hasta || '') : '';
+  $('p_desde').checked = x ? !!x.desde : false;
+  $('p_activo').checked = x ? !!x.activo : true;
+  $('p_orden').value = x ? x.orden : (ALLSV.reduce((m,y) => Math.max(m, y.orden||0), 0) + 10);
+  $('p_incluye').value = x ? (x.incluye||'').split(' · ').map(t => t.trim()).filter(Boolean).join('\n') : '';
+  $('pDel').hidden = !x; $('pmsg').textContent = '';
+  $('dlgP').showModal();
+}
+const pErr = m => { $('pmsg').textContent = m; $('pmsg').className = 'msg er'; };
+$('pAdd').onclick = () => openP(null);
+$('pCancel').onclick = () => $('dlgP').close();
+$('pSave').onclick = async () => {
+  const codigo = $('p_codigo').value.trim(), nombre = $('p_nombre').value.trim();
+  const precio = pNum($('p_precio').value), max = pNum($('p_precio_max').value), promo = pNum($('p_promo').value), orden = pNum($('p_orden').value);
+  if (!pEdit){
+    if (!/^[a-z0-9_]+$/.test(codigo)) return pErr('El código solo admite minúsculas, números y guion bajo.');
+    if (ALLSV.some(y => y.codigo === codigo)) return pErr('Ya existe un servicio con ese código.');
+  }
+  if (!nombre) return pErr('Falta el nombre.');
+  if ([precio,max,promo,orden].some(n => Number.isNaN(n))) return pErr('Revisa los números (usa solo dígitos y coma o punto).');
+  if (max != null && precio == null) return pErr('Para un rango pon también el precio mínimo.');
+  if (max != null && max < precio) return pErr('El precio máximo debe ser mayor que el mínimo.');
+  if ($('p_promo_hasta').value && promo == null) return pErr('Pusiste fecha de promo pero no precio de promoción.');
+  if (precio == null && promo == null) return pErr('Pon al menos un precio (normal o de promoción).');
+  const row = { codigo: pEdit ? pEdit.codigo : codigo, nombre, precio, precio_max: max, precio_promo: promo,
+    promo_hasta: $('p_promo_hasta').value || null, moneda: $('p_moneda').value, desde: $('p_desde').checked,
+    periodo: $('p_periodo').value.trim() || null,
+    incluye: $('p_incluye').value.split('\n').map(t => t.trim()).filter(Boolean).join(' · ') || null,
+    activo: $('p_activo').checked, orden: orden ?? 0, updated_at: new Date().toISOString() };
+  const {error} = await sb.from('servicios_precios').upsert(row);
+  if (error) return pErr(error.message);
+  $('dlgP').close(); await renderPrecios(); loadPrecios().catch(()=>{});
+};
+$('pDel').onclick = async () => {
+  if (!pEdit || !confirm('¿Eliminar "'+pEdit.nombre+'"? Los mensajes que usen {'+pEdit.codigo+'_...} quedarán con la variable sin reemplazar.')) return;
+  const {error} = await sb.from('servicios_precios').delete().eq('codigo', pEdit.codigo);
+  if (error) return pErr(error.message);
+  $('dlgP').close(); await renderPrecios(); loadPrecios().catch(()=>{});
 };
 
 /* formulario (popup) */
@@ -491,7 +637,7 @@ window.addEventListener('appinstalled', () => { $('btnInstall').hidden = true; }
 /* sesión */
 function show(s){
   $('login').hidden = !!s; $('app').hidden = !s;
-  if (s){ loadTpl().catch(()=>{}); load(); const v = location.hash.slice(1); go(TITLES[v] ? v : 'home'); }
+  if (s){ loadTpl().catch(()=>{}); loadPrecios().then(() => { if (!$('v-mensajes').hidden) mPrev(); }).catch(()=>{}); load(); const v = location.hash.slice(1); go(TITLES[v] ? v : 'home'); }
 }
 $('btnLogin').onclick = async () => {
   const {error} = await sb.auth.signInWithPassword({email:$('em').value.trim(),password:$('pw').value});
