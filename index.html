@@ -431,16 +431,23 @@ function mHelp(){
   BASEV.forEach(v => { const d = document.createElement('div'); d.style.margin = '4px 0';
     const x = document.createElement('span'); x.textContent = ' '+VHELP[v]; d.append(btn(v),x); el.appendChild(d); });
   if (!SV.length) return;
-  const det = document.createElement('details'); det.style.marginTop = '8px';
+  const det = document.createElement('details'); det.open = true; det.style.marginTop = '8px';
   const sm = document.createElement('summary'); sm.textContent = 'Precios y servicios ('+SV.length+', leídos de Supabase)'; sm.style.cursor = 'pointer'; det.appendChild(sm);
   const n = document.createElement('div'); n.style.margin = '6px 0';
   n.textContent = '_precio = precio vigente (si hay promo activa usa el de promo; si vence, vuelve solo al normal). _precio_normal y _precio_promo dan cada uno. _promo_hasta = fecha fin de la promo. _incluye = lista de lo que incluye. _nombre = nombre del servicio.';
   det.appendChild(n);
-  SV.forEach(x => { const d = document.createElement('div'); d.style.margin = '8px 0';
-    const b = document.createElement('b'); b.textContent = x.nombre + (promoOn(x) ? ' · EN PROMO' : ''); d.appendChild(b);
-    const sub = document.createElement('div');
-    ['nombre','precio','precio_normal','precio_promo','promo_hasta','incluye'].filter(k => (x.codigo+'_'+k) in PL).forEach(k => sub.appendChild(btn(x.codigo+'_'+k)));
-    d.appendChild(sub); det.appendChild(d); });
+  const GRP = [['Biolink',/^biolink/],['Sitios y páginas',/^(landing|site_|pagina_|formulario_|seo_)/],['Backup y migración',/^(backup_|migracao_)/],['Hosting y mantenimiento',/^(hosting|manutencao_)/],['Marca e identidad',/^(logo|identidade_|branding_)/],['Social Media',/^social_/],['Consultoría',/^consultoria_/],['Bots de atención',/^bot_/]];
+  const groupOf = c => { const g = GRP.find(x => x[1].test(c)); return g ? g[0] : 'Otros'; };
+  const order = GRP.map(x => x[0]).concat('Otros'), seen = {};
+  SV.forEach(x => (seen[groupOf(x.codigo)] = seen[groupOf(x.codigo)] || []).push(x));
+  order.filter(g => seen[g]).forEach(g => {
+    const h = document.createElement('div'); h.textContent = g; h.style.cssText = 'margin:14px 0 2px;padding-top:6px;border-top:1px solid var(--bd,#2a2f3a);font-weight:700;text-transform:uppercase;font-size:11px;letter-spacing:.06em'; det.appendChild(h);
+    seen[g].forEach(x => { const d = document.createElement('div'); d.style.margin = '8px 0';
+      const b = document.createElement('b'); b.textContent = x.nombre + (promoOn(x) ? ' · EN PROMO' : ''); d.appendChild(b);
+      const sub = document.createElement('div');
+      ['nombre','precio','precio_normal','precio_promo','promo_hasta','incluye'].filter(k => (x.codigo+'_'+k) in PL).forEach(k => sub.appendChild(btn(x.codigo+'_'+k)));
+      d.appendChild(sub); det.appendChild(d); });
+  });
   el.appendChild(det);
 }
 mHelp();
