@@ -65,6 +65,14 @@ dialog{border:1px solid var(--bd);border-radius:12px;background:var(--card);colo
 dialog::backdrop{background:#0008}
 #md{width:100%;min-height:340px;font:12px/1.4 ui-monospace,monospace}
 .fbar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}.fbar select{width:auto;flex:1 1 130px}
+/* barras de filtros fijas arriba al hacer scroll */
+.stick{position:sticky;top:var(--hh,52px);z-index:4;box-shadow:0 3px 8px #0002}
+.stick .chips{flex-wrap:nowrap;overflow-x:auto;margin-bottom:6px;align-items:center;-webkit-overflow-scrolling:touch;padding-bottom:2px}
+.stick .chip{flex:0 0 auto;white-space:nowrap}
+.cl{font-size:11px;color:var(--mu);flex:0 0 auto;min-width:48px}
+.stickb{position:sticky;top:var(--hh,52px);z-index:4;background:var(--bg);padding-bottom:2px}
+.row3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.row3 label{margin-top:4px}
 </style>
 </head>
 <body>
@@ -96,19 +104,21 @@ dialog::backdrop{background:#0008}
 
   <main>
     <section id="v-home">
-      <div class="card"><div id="chips"></div></div>
+      <div class="card stick" id="hbar"><div id="chips"></div></div>
       <div class="card"><b id="segT"></b><div id="seg"></div></div>
     </section>
 
     <section id="v-clientes" hidden>
-      <div class="top"><input id="q" placeholder="Buscar negocio, rubro, contacto..."><button id="btnAdd">+ Nuevo</button></div>
-      <div class="fbar">
+      <div class="stickb" id="cbar">
+      <div class="top"><input id="q" placeholder="Buscar negocio, rubro, contacto..."><button id="cTog" class="sec" type="button" title="Mostrar u ocultar filtros">⚙</button><button id="btnAdd">+ Nuevo</button></div>
+      <div class="fbar" id="cfb">
         <select id="cSort"><option value="az">Orden: A-Z</option><option value="rubro">Orden: rubro</option><option value="rec">Orden: más recientes</option></select>
         <select id="cEstado"><option value="todos">Estado: todos</option><option>pendiente</option><option>contactado</option><option>interesado</option><option>negociando</option><option>cerrado</option><option>rechazado</option></select>
         <select id="cTel"><option value="todos">Teléfono: todos</option><option value="con">Con teléfono</option><option value="sin">Sin teléfono</option></select>
         <select id="cIg"><option value="todos">Instagram: todos</option><option value="con">Con Instagram</option><option value="sin">Sin Instagram</option></select>
       </div>
       <small id="cCount" style="display:block;margin:-4px 0 8px;color:var(--mu,#8b949e)"></small>
+      </div>
       <div class="card"><div id="clist"></div></div>
     </section>
 
@@ -180,6 +190,8 @@ dialog::backdrop{background:#0008}
     <div><label>Estado</label><select id="estado"><option value="pendiente">Pendiente</option><option value="contactado">Contactado</option><option value="interesado">Interesado</option><option value="negociando">Negociando</option><option value="cerrado">Cerrado</option><option value="rechazado">Rechazado</option></select></div>
     <div><label>Servicio a ofrecer</label><select id="servicio_ofrecido"><option value="">General</option><option value="bot">Bot DMs 24h</option><option value="biolink">Biolink</option><option value="trafego">Tráfego pago</option><option value="redes">Gestión de redes</option><option value="video">Video / filmación</option><option value="site">Sitio web</option></select></div>
   </div>
+  <div id="chBox" hidden><label>Contacto por canal (en qué etapa está cada uno)</label>
+    <div class="row3"><div><label>WhatsApp</label><select id="wa_etapa"></select></div><div><label>Instagram</label><select id="ig_etapa"></select></div><div><label>Facebook</label><select id="fb_etapa"></select></div></div></div>
   <label>Qué dijo</label><textarea id="que_dijo"></textarea>
   <label>Objeción</label><input id="objecion" placeholder="es caro, lo pienso...">
   <div class="row">
@@ -243,7 +255,27 @@ const $ = id => document.getElementById(id);
 const FIELDS = ['negocio','rubro','contacto','telefono','tel_tipo','instagram','facebook','web','ciudad','distancia_km','direccion','fuente','fecha_visita','canal','estado','servicio_ofrecido','que_dijo','objecion','proximo_paso','fecha_seguimiento','notas'];
 const ESTADOS = ['pendiente','contactado','interesado','negociando','cerrado','rechazado'];
 const TITLES = {home:'Inicio',clientes:'Clientes',mensajes:'Mensajes',precios:'Precios',buscar:'Buscar nuevos',datos:'Datos para Claude'};
-let rows = [], editId = null, filtro = 'pendiente', fCiudad = 'todas', fServ = 'todos';
+let rows = [], editId = null, editRow = null, filtro = 'pendiente', fCiudad = 'todas', fServ = 'todos';
+/* seguimiento por canal: <canal>_etapa y <canal>_fecha en lv_prospectos (ver canales.sql) */
+let HAS_CH = false, fCanal = 'todos', fEtapa = 'todas', hOpen = true;
+const CHS = ['wa','ig','fb'], CHN = {wa:'WhatsApp',ig:'Instagram',fb:'Facebook'}, CHC = {wa:'WA',ig:'IG',fb:'FB'};
+const ETAPAS = [['primer_mensaje','primer mensaje'],['seguimiento','seguimiento'],['propuesta','propuesta'],['material','material'],['respondio','respondió']];
+const ETLAB = Object.fromEntries(ETAPAS), ETAPA_TPL = {primer:'primer_mensaje',seg:'seguimiento',oferta:'propuesta',mat:'material'};
+const CANALES = [['todos','todos'],['wa','WhatsApp'],['ig','Instagram'],['fb','Facebook'],['igfb','IG + FB'],['ninguno','sin contacto']];
+const ST = (r,c) => r[c+'_etapa'] || null;
+function chMatch(r, canal, etapa){
+  const e = etapa==='todas';
+  if (canal==='todos') return e || CHS.some(c => ST(r,c)===etapa);
+  if (canal==='ninguno') return !CHS.some(c => ST(r,c));
+  const cs = canal==='igfb' ? ['ig','fb'] : [canal];
+  if (!cs.every(c => ST(r,c))) return false;
+  return e || cs.some(c => ST(r,c)===etapa);
+}
+const fmtD = f => new Date(f).toLocaleDateString('es-AR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit'});
+function chParts(r){ return !HAS_CH ? [] : CHS.filter(c => ST(r,c)).map(c => CHC[c]+' '+(ETLAB[ST(r,c)]||ST(r,c))+(r[c+'_fecha']?' ('+fmtD(r[c+'_fecha'])+')':'')); }
+function setHH(){ const b = document.querySelector('.bar'); if (b) document.documentElement.style.setProperty('--hh', b.offsetHeight+'px'); }
+window.addEventListener('resize', setHH);
+CHS.forEach(c => { const el = $(c+'_etapa'); [['','sin contacto'],...ETAPAS].forEach(([v,t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; el.appendChild(o); }); });
 const hoy = () => new Date().toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'});
 
 /* navegación */
@@ -251,7 +283,7 @@ function go(v){
   ['home','clientes','mensajes','precios','buscar','datos'].forEach(k => $('v-'+k).hidden = k !== v);
   document.querySelectorAll('#side [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === v));
   $('title').textContent = TITLES[v];
-  menu(false);
+  menu(false); setHH();
   if (v === 'datos') buildMd();
   if (v === 'mensajes') mLoad();
   if (v === 'precios') renderPrecios();
@@ -267,9 +299,9 @@ $('ov').onclick = () => menu(false);
 async function load(){
   const {data,error} = await sb.from('lv_prospectos').select('*').order('created_at',{ascending:false}).order('negocio',{ascending:true});
   if (error){ alert(error.message); return; }
-  rows = data; renderAll();
+  rows = data; HAS_CH = data.length > 0 && Object.prototype.hasOwnProperty.call(data[0],'wa_etapa'); renderAll();
 }
-function renderAll(){ renderSeg(); renderChips(); renderClientes(); if(!$('v-datos').hidden) buildMd(); }
+function renderAll(){ setHH(); renderSeg(); renderChips(); renderClientes(); if(!$('v-datos').hidden) buildMd(); }
 
 function item(r, acts){
   const d = document.createElement('div'); d.className = 'it';
@@ -278,7 +310,8 @@ function item(r, acts){
   const s = document.createElement('small');
   s.textContent = [r.fecha_visita,r.canal,r.rubro,r.ciudad&&(r.ciudad+(r.distancia_km!=null?' '+r.distancia_km+' km':'')),r.servicio_ofrecido,r.contacto,r.telefono].filter(Boolean).join(' · ')
     + (r.proximo_paso ? '\n→ '+r.proximo_paso+(r.fecha_seguimiento?' ('+r.fecha_seguimiento+')':'') : '')
-    + (r.objecion ? '\n⚠ '+r.objecion : '');
+    + (r.objecion ? '\n⚠ '+r.objecion : '')
+    + (chParts(r).length ? '\n💬 '+chParts(r).join(' · ') : '');
   d.append(b,s);
   const a = document.createElement('div'); a.className = 'acts';
   if (acts){
@@ -300,23 +333,41 @@ function renderList(el, list, acts){
   list.forEach(r => el.appendChild(item(r,acts)));
 }
 const HAS_CIUDAD = FIELDS.includes('ciudad');
-const pass = r => !HAS_CIUDAD || ((fCiudad==='todas'||r.ciudad===fCiudad) && (fServ==='todos'||(r.servicio_ofrecido||'')===fServ));
+const passBase = r => !HAS_CIUDAD || ((fCiudad==='todas'||r.ciudad===fCiudad) && (fServ==='todos'||(r.servicio_ofrecido||'')===fServ));
+const pass = r => passBase(r) && (!HAS_CH || chMatch(r,fCanal,fEtapa));
 const BYNAME = (a,b) => (a.negocio||'').localeCompare(b.negocio||'');
 const hasTxt = v => !!(v && String(v).trim());
-function chipRow(c, items, cur, set){
+function chipRow(c, items, cur, set, label){
   const d = document.createElement('div'); d.className = 'chips';
+  if (label){ const l = document.createElement('span'); l.className = 'cl'; l.textContent = label; d.appendChild(l); }
   items.forEach(([k,label,n]) => { const b = document.createElement('button'); b.className = 'chip'+(cur===k?' on':''); b.textContent = label+' '+n; b.onclick = () => { set(k); renderAll(); }; d.appendChild(b); });
   c.appendChild(d);
+}
+function resumenFiltros(){
+  const p = [filtro];
+  if (HAS_CH){ if (fCanal!=='todos') p.push((CANALES.find(x => x[0]===fCanal)||[])[1]); if (fEtapa!=='todas' && fCanal!=='ninguno') p.push(ETLAB[fEtapa]); }
+  if (HAS_CIUDAD){ if (fCiudad!=='todas') p.push(fCiudad); if (fServ!=='todos') p.push(fServ); }
+  return p.join(' · ');
 }
 function renderChips(){
   const c = $('chips'); c.textContent = '';
   const cnt = f => rows.filter(r => pass(r) && f(r)).length;
-  chipRow(c, ['todos',...ESTADOS].map(e => [e,e,e==='todos'?cnt(() => true):cnt(r => r.estado===e)]), filtro, k => filtro = k);
+  const hd = document.createElement('div'); hd.style.cssText = 'display:flex;align-items:center;gap:8px;margin-bottom:'+(hOpen?'8px':'0');
+  const tg = document.createElement('button'); tg.className = 'sec sm'; tg.textContent = 'Filtros '+(hOpen?'▴':'▾'); tg.onclick = () => { hOpen = !hOpen; renderChips(); };
+  const sm = document.createElement('small'); sm.style.color = 'var(--mu)'; sm.textContent = resumenFiltros();
+  hd.append(tg,sm); c.appendChild(hd);
+  if (rows.length && !HAS_CH){ const w = document.createElement('small'); w.style.cssText = 'display:block;color:var(--er);margin-bottom:6px'; w.textContent = 'Para registrar y filtrar por WhatsApp / Instagram / Facebook falta ejecutar canales.sql en Supabase.'; c.appendChild(w); }
+  if (!hOpen) return;
+  chipRow(c, ['todos',...ESTADOS].map(e => [e,e,e==='todos'?cnt(() => true):cnt(r => r.estado===e)]), filtro, k => filtro = k, 'Estado');
+  if (HAS_CH){
+    chipRow(c, CANALES.map(([k,l]) => [k,l,rows.filter(r => passBase(r) && chMatch(r,k,'todas')).length]), fCanal, k => fCanal = k, 'Canal');
+    if (fCanal!=='ninguno') chipRow(c, [['todas','todas',rows.filter(r => passBase(r) && chMatch(r,fCanal,'todas')).length],...ETAPAS.map(([k,l]) => [k,l,rows.filter(r => passBase(r) && chMatch(r,fCanal,k)).length])], fEtapa, k => fEtapa = k, 'Etapa');
+  }
   if (!HAS_CIUDAD) return;
   const cs = [...new Set(rows.map(r => r.ciudad).filter(Boolean))].sort();
-  chipRow(c, [['todas','todas',rows.length],...cs.map(x => [x,x,rows.filter(r => r.ciudad===x).length])], fCiudad, k => fCiudad = k);
+  chipRow(c, [['todas','todas',rows.length],...cs.map(x => [x,x,rows.filter(r => r.ciudad===x).length])], fCiudad, k => fCiudad = k, 'Ciudad');
   const sv = {bot:'bot',biolink:'biolink',trafego:'tráfego',redes:'redes',video:'video',site:'sitio'};
-  chipRow(c, [['todos','servicio',rows.length],...Object.entries(sv).map(([k,l]) => [k,l,rows.filter(r => r.servicio_ofrecido===k).length])], fServ, k => fServ = k);
+  chipRow(c, [['todos','servicio',rows.length],...Object.entries(sv).map(([k,l]) => [k,l,rows.filter(r => r.servicio_ofrecido===k).length])], fServ, k => fServ = k, 'Servicio');
 }
 function renderSeg(){
   const el = $('seg'); el.textContent = '';
@@ -360,6 +411,7 @@ function renderClientes(){
 ['cSort','cEstado','cTel','cIg'].forEach(id => $(id).onchange = renderClientes);
 if (HAS_CIUDAD){ const o = document.createElement('option'); o.value = 'dist'; o.textContent = 'Orden: distancia'; $('cSort').appendChild(o); }
 $('q').oninput = renderClientes;
+$('cTog').onclick = () => { $('cfb').hidden = !$('cfb').hidden; };
 
 /* whatsapp */
 function phone(t, tipo){
@@ -432,6 +484,20 @@ let VNAMES = BASEV.slice();
 const rend = (t,r) => { const v = VARS(r); return t.replace(/\{(\w+)\}/g,(m,k) => k in v ? v[k] : m); };
 const tplTxt = (k,r) => rend(OVR[k] ?? DEF[k], r);
 async function loadTpl(){ const {data} = await sb.from('plantillas_whatsapp').select('clave,texto'); OVR = Object.fromEntries((data||[]).map(x => [x.clave,x.texto])); }
+/* plantilla por defecto: si por ese canal aún no le escribiste, primer mensaje */
+function tplDef(r,c){
+  if (r.estado==='cerrado') return 'mat';
+  if (HAS_CH && r.id) return ST(r,c) ? 'seg' : 'primer';
+  return r.estado==='pendiente' ? 'primer' : 'seg';
+}
+/* registra en qué canal y etapa quedó el cliente */
+async function regCanal(r, c, tpl){
+  const etapa = ETAPA_TPL[tpl]; if (!etapa || !r.id || !HAS_CH) return false;
+  const p = {[c+'_etapa']:etapa, [c+'_fecha']:new Date().toISOString()};
+  const {error} = await sb.from('lv_prospectos').update({...p,updated_at:new Date().toISOString()}).eq('id',r.id);
+  if (error){ console.warn(error); toast('No se pudo registrar el canal: '+error.message); return false; }
+  Object.assign(r,p); return true;
+}
 /* instagram / facebook (DM) */
 let waCanal = 'wa', waHandle = null;
 const CANAL_DB = {wa:'whatsapp', ig:'instagram', fb:'facebook'};
@@ -461,7 +527,7 @@ function setCanal(c){
 function openSocial(r,c,handle){
   waRow = r; waNum = null; waHandle = handle; setCanal(c);
   $('watitle').textContent = (c==='ig'?'Instagram':'Facebook')+' · '+r.negocio+' ('+(c==='ig'?'@':'')+handle+')';
-  $('watpl').value = r.estado==='pendiente' ? 'primer' : (r.estado==='cerrado' ? 'mat' : 'seg');
+  $('watpl').value = tplDef(r,c);
   fillWa(); $('dwa').showModal();
 }
 function socialBtns(r){
@@ -499,13 +565,13 @@ function fillWa(){ $('watext').value = tplTxt($('watpl').value, waRow); }
 function openWa(r,num,tpl){
   waRow = r; waNum = num; setCanal('wa');
   $('watitle').textContent = 'WhatsApp · '+r.negocio;
-  $('watpl').value = tpl || (r.estado==='pendiente' ? 'primer' : (r.estado==='cerrado' ? 'mat' : 'seg'));
+  $('watpl').value = tpl || tplDef(r,'wa');
   fillWa(); $('dwa').showModal();
 }
 $('watpl').onchange = fillWa;
 $('waCancel').onclick = () => $('dwa').close();
 $('waGo').onclick = async () => {
-  const txt = $('watext').value;
+  const txt = $('watext').value, canalEnv = waCanal;
   if (waCanal === 'wa'){
     window.open('https://wa.me/'+waNum+'?text='+encodeURIComponent(txt),'_blank');
   } else {
@@ -517,12 +583,16 @@ $('waGo').onclick = async () => {
     toast('Mensaje copiado. En el chat de '+(waCanal==='ig'?'Instagram':'Messenger')+', mantén presionado y elige Pegar.');
   }
   $('dwa').close();
-  if ($('wamark').checked && waRow.id && ['primer','seg'].includes($('watpl').value) && waRow.estado==='pendiente'){
-    const canal = CANAL_DB[waCanal], upd = {estado:'contactado',updated_at:new Date().toISOString()};
-    let {error} = await sb.from('lv_prospectos').update({...upd,canal}).eq('id',waRow.id);
-    if (error) ({error} = await sb.from('lv_prospectos').update(upd).eq('id',waRow.id)); /* por si la columna canal no acepta ese valor */
-    if (error) alert(error.message); else load();
+  const tpl = $('watpl').value, row = waRow;
+  let changed = false;
+  if (row.id) changed = await regCanal(row, canalEnv, tpl);
+  if ($('wamark').checked && row.id && ['primer','seg'].includes(tpl) && row.estado==='pendiente'){
+    const canal = CANAL_DB[canalEnv], upd = {estado:'contactado',updated_at:new Date().toISOString()};
+    let {error} = await sb.from('lv_prospectos').update({...upd,canal}).eq('id',row.id);
+    if (error) ({error} = await sb.from('lv_prospectos').update(upd).eq('id',row.id)); /* por si la columna canal no acepta ese valor */
+    if (error) alert(error.message); else changed = true;
   }
+  if (changed) load();
 };
 
 /* editor de mensajes */
@@ -658,9 +728,11 @@ $('pDel').onclick = async () => {
 
 /* formulario (popup) */
 function openForm(r){
-  editId = r ? r.id : null;
+  editId = r ? r.id : null; editRow = r || null;
   FIELDS.forEach(f => $(f).value = r ? (r[f] ?? '') : '');
   if (!r){ $('canal').value='whatsapp'; $('estado').value='pendiente'; $('fecha_visita').value = hoy(); }
+  CHS.forEach(c => $(c+'_etapa').value = r ? (r[c+'_etapa'] || '') : '');
+  $('chBox').hidden = !HAS_CH;
   $('hablo_con_dueno').checked = r ? !!r.hablo_con_dueno : false;
   $('ftitle').textContent = r ? 'Editando: '+r.negocio : 'Nuevo prospecto';
   $('fmsg').textContent = '';
@@ -698,6 +770,10 @@ $('btnSave').onclick = async () => {
   FIELDS.forEach(f => { const v = $(f).value.trim(); p[f] = v===''?null:v; });
   if (p.instagram){ const u = igUser(p.instagram); if (u) p.instagram = '@'+u; }
   p.hablo_con_dueno = $('hablo_con_dueno').checked;
+  if (HAS_CH) CHS.forEach(c => {
+    const v = $(c+'_etapa').value || null, old = editRow ? (editRow[c+'_etapa'] || null) : null;
+    p[c+'_etapa'] = v; if (v !== old) p[c+'_fecha'] = v ? new Date().toISOString() : null;
+  });
   if (p.distancia_km) p.distancia_km = p.distancia_km.replace(',','.');
   if (!p.negocio){ $('fmsg').textContent='Falta el nombre del negocio.'; $('fmsg').className='msg er'; return; }
   p.fecha_visita = p.fecha_visita || hoy(); p.canal = p.canal || 'whatsapp'; p.estado = p.estado || 'pendiente';
@@ -728,7 +804,7 @@ function buildMd(){
   rows.slice().sort((a,b) => (b.fecha_visita||'').localeCompare(a.fecha_visita||'')).forEach(r => {
     L.push('','### '+r.negocio+' — '+r.estado);
     [f('Fecha',r.fecha_visita),f('Canal',r.canal),f('Rubro',r.rubro),f('Contacto',r.contacto),f('Teléfono',r.telefono),f('Tipo de teléfono',r.tel_tipo),f('Instagram',r.instagram),f('Facebook',r.facebook),f('Ciudad',r.ciudad),f('Distancia (km)',r.distancia_km),f('Web',r.web),f('Fuente',r.fuente),f('Dirección',r.direccion),
-     '- Habló con el dueño: '+(r.hablo_con_dueno?'sí':'no'),f('Servicio ofrecido',r.servicio_ofrecido),f('Qué dijo',r.que_dijo),f('Objeción',r.objecion),
+     '- Habló con el dueño: '+(r.hablo_con_dueno?'sí':'no'),f('Contactado por canal',chParts(r).join(' · ')),f('Servicio ofrecido',r.servicio_ofrecido),f('Qué dijo',r.que_dijo),f('Objeción',r.objecion),
      f('Próximo paso',r.proximo_paso),f('Seguimiento',r.fecha_seguimiento),f('Notas',r.notas)].filter(Boolean).forEach(x => L.push(x));
   });
   $('md').value = L.join('\n');
