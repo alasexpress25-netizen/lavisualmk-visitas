@@ -83,6 +83,7 @@ dialog::backdrop{background:#0008}
     <h2>La Visual MK</h2>
     <button data-v="home">🏠 Inicio</button>
     <button data-v="clientes">👥 Clientes</button>
+    <button data-v="mensajes">✏️ Mensajes</button>
     <button data-v="datos">📄 Datos para Claude</button>
     <button id="btnInstall" hidden>📲 Instalar app</button>
     <button class="out" id="btnOut">Salir</button>
@@ -104,6 +105,19 @@ dialog::backdrop{background:#0008}
       </div>
       <small id="cCount" style="display:block;margin:-4px 0 8px;color:var(--mu,#8b949e)"></small>
       <div class="card"><div id="clist"></div></div>
+    </section>
+
+    <section id="v-mensajes" hidden>
+      <div class="card">
+        <label>Mensaje a editar</label>
+        <select id="mkey"><option value="primer">Primer contacto</option><option value="seg">Seguimiento</option><option value="oferta">Propuesta (depois do interesse)</option><option value="mat">Pedir material (cliente cerrado)</option><option value="contacto">Guardar mi contacto (en la visita)</option></select>
+        <label>Texto</label><textarea id="mtext" style="min-height:260px"></textarea>
+        <div id="mvars" style="margin-top:6px;font-size:12px;color:var(--mu)"></div>
+        <div class="row" style="margin-top:10px"><button id="mSave">Guardar</button><button class="sec" id="mReset">Restaurar original</button></div>
+        <div id="mmsg" class="msg"></div>
+        <label>Vista previa (con datos de ejemplo)</label>
+        <div id="mprev" style="white-space:pre-wrap;border:1px solid var(--bd);border-radius:8px;padding:9px;font-size:13px;color:var(--mu)"></div>
+      </div>
     </section>
 
     <section id="v-datos" hidden>
@@ -168,17 +182,18 @@ const sb = supabase.createClient('https://redaqqxoeciycqgjhpbv.supabase.co','sb_
 const $ = id => document.getElementById(id);
 const FIELDS = ['negocio','rubro','contacto','telefono','tel_tipo','instagram','facebook','web','ciudad','distancia_km','direccion','fuente','fecha_visita','canal','estado','servicio_ofrecido','que_dijo','objecion','proximo_paso','fecha_seguimiento','notas'];
 const ESTADOS = ['pendiente','contactado','interesado','negociando','cerrado','rechazado'];
-const TITLES = {home:'Inicio',clientes:'Clientes',datos:'Datos para Claude'};
+const TITLES = {home:'Inicio',clientes:'Clientes',mensajes:'Mensajes',datos:'Datos para Claude'};
 let rows = [], editId = null, filtro = 'pendiente', fCiudad = 'todas', fServ = 'todos';
 const hoy = () => new Date().toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'});
 
 /* navegación */
 function go(v){
-  ['home','clientes','datos'].forEach(k => $('v-'+k).hidden = k !== v);
+  ['home','clientes','mensajes','datos'].forEach(k => $('v-'+k).hidden = k !== v);
   document.querySelectorAll('#side [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === v));
   $('title').textContent = TITLES[v];
   menu(false);
   if (v === 'datos') buildMd();
+  if (v === 'mensajes') mLoad();
   if (location.hash !== '#'+v) history.replaceState(null,'','#'+v);
 }
 function menu(o){ $('side').classList.toggle('open',o); $('ov').hidden = !o; }
@@ -316,15 +331,21 @@ const GAP = {
     'Nós somos uma agência de marketing digital da região: cuidamos de tráfego pago, redes sociais, vídeos, sites e de um bot que atende os clientes nas redes 24 horas por dia.']
 };
 const gap = r => (GAP[r.servicio_ofrecido || ''] || GAP[''])(r);
-const TPL = {
-  primer: r => { const [q,sol] = gap(r); return hi(r)+' Meu nome é Federico, da La Visual MK.\n\nGostaria de fazer uma pergunta: '+q+'\n\n'+sol+'\n\nConheça um pouco do nosso trabalho em '+SITE+'.\n\nCaso faça sentido para você, estou à disposição por aqui. Se preferir, posso lhe enviar um diagnóstico gratuito do perfil do seu negócio, sem compromisso.'; },
-  seg: r => hi(r)+' Meu nome é Federico, da La Visual MK. Estou entrando em contato para saber se você conseguiu ver minha mensagem sobre o seu negócio.\n\nSe preferir, posso lhe enviar um exemplo do que faríamos. Fico à disposição para qualquer dúvida.',
-  oferta: r => hi(r)+' Fico feliz que tenha gostado! Posso lhe enviar uma proposta por escrito, com o que faz sentido para o seu negócio e os respectivos valores.\n\nSe preferir, podemos agendar uma conversa de 10 minutos, por aqui ou por ligação. Qual horário seria melhor para você?',
-  contacto: r => hi(r)+' Meu nome é Federico, da La Visual MK. Foi um prazer conversar com você.\n\nSugiro salvar meu contato para facilitar nossa comunicação: '+TEL+'.\n\nSite: '+SITE,
-  mat: r => hi(r)+' Para darmos início ao trabalho com o seu negócio, solicito o envio dos seguintes itens:\n\n• Logo e cores da marca\n• Fotos e vídeos que deseja utilizar\n• @ do Instagram (e o acesso, se for o caso)\n• Principal promoção ou serviço a ser destacado\n• WhatsApp, endereço e horário de atendimento\n\nAssim que recebermos o material, daremos início ao trabalho.'
+const DEF = {
+ "primer": "{saludo} Meu nome é Federico, da La Visual MK.\n\nGostaria de fazer uma pergunta: {pregunta}\n\n{solucion}\n\nConheça um pouco do nosso trabalho em {sitio}.\n\nCaso faça sentido para você, estou à disposição por aqui. Se preferir, posso lhe enviar um diagnóstico gratuito do perfil do seu negócio, sem compromisso.",
+ "seg": "{saludo} Meu nome é Federico, da La Visual MK. Estou entrando em contato para saber se você conseguiu ver minha mensagem sobre o seu negócio.\n\nSe preferir, posso lhe enviar um exemplo do que faríamos. Fico à disposição para qualquer dúvida.",
+ "oferta": "{saludo} Fico feliz que tenha gostado! Posso lhe enviar uma proposta por escrito, com o que faz sentido para o seu negócio e os respectivos valores.\n\nSe preferir, podemos agendar uma conversa de 10 minutos, por aqui ou por ligação. Qual horário seria melhor para você?",
+ "contacto": "{saludo} Meu nome é Federico, da La Visual MK. Foi um prazer conversar com você.\n\nSugiro salvar meu contato para facilitar nossa comunicação: {tel}.\n\nSite: {sitio}",
+ "mat": "{saludo} Para darmos início ao trabalho com o seu negócio, solicito o envio dos seguintes itens:\n\n• Logo e cores da marca\n• Fotos e vídeos que deseja utilizar\n• @ do Instagram (e o acesso, se for o caso)\n• Principal promoção ou serviço a ser destacado\n• WhatsApp, endereço e horário de atendimento\n\nAssim que recebermos o material, daremos início ao trabalho."
 };
+let OVR = {};
+const VARS = r => ({saludo:hi(r), negocio:r.negocio||'', contacto:r.contacto||'', sitio:SITE, tel:TEL, pregunta:gap(r)[0], solucion:gap(r)[1]});
+const VNAMES = ["saludo", "negocio", "contacto", "sitio", "tel", "pregunta", "solucion"];
+const rend = (t,r) => { const v = VARS(r); return t.replace(/\{(\w+)\}/g,(m,k) => k in v ? v[k] : m); };
+const tplTxt = (k,r) => rend(OVR[k] ?? DEF[k], r);
+async function loadTpl(){ const {data} = await sb.from('plantillas_whatsapp').select('clave,texto'); OVR = Object.fromEntries((data||[]).map(x => [x.clave,x.texto])); }
 let waRow = null, waNum = null;
-function fillWa(){ $('watext').value = TPL[$('watpl').value](waRow); }
+function fillWa(){ $('watext').value = tplTxt($('watpl').value, waRow); }
 function openWa(r,num,tpl){
   waRow = r; waNum = num;
   $('watitle').textContent = 'WhatsApp · '+r.negocio;
@@ -340,6 +361,41 @@ $('waGo').onclick = async () => {
     const {error} = await sb.from('lv_prospectos').update({estado:'contactado',canal:'whatsapp',updated_at:new Date().toISOString()}).eq('id',waRow.id);
     if (error) alert(error.message); else load();
   }
+};
+
+/* editor de mensajes */
+const SAMPLE = {negocio:'Negocio Ejemplo', contacto:'Maria Silva', servicio_ofrecido:''};
+const VHELP = {"saludo": "Saludo con el nombre del contacto. Ej: \"Oi, Maria, tudo bem?\" (sin nombre: \"Oi, tudo bem?\")", "negocio": "Nombre del negocio del cliente", "contacto": "Nombre completo del contacto (dueño)", "sitio": "Tu sitio web (lavisualmk.alastecno.com)", "tel": "Tu teléfono de contacto (+55 48 99118-0841)", "pregunta": "Pregunta inicial que cambia según el servicio ofrecido al cliente", "solucion": "Explicación del servicio que cambia según el servicio ofrecido al cliente"};
+(() => { const el = $('mvars'); const t = document.createElement('div'); t.textContent = 'Variables (toca una para insertarla; se reemplazan al enviar):'; el.appendChild(t);
+  VNAMES.forEach(v => { const d = document.createElement('div'); d.style.margin = '4px 0';
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'sec sm'; b.textContent = '{'+v+'}';
+    b.onclick = () => { const ta = $('mtext'), a = ta.selectionStart, e = ta.selectionEnd; ta.setRangeText('{'+v+'}', a, e, 'end'); ta.focus(); mPrev(); };
+    const x = document.createElement('span'); x.textContent = ' '+VHELP[v]; d.append(b,x); el.appendChild(d); }); })();
+function mPrev(){ $('mprev').textContent = rend($('mtext').value, SAMPLE); }
+function mLoad(){
+  const k = $('mkey').value;
+  $('mtext').value = OVR[k] ?? DEF[k];
+  $('mmsg').textContent = OVR[k] !== undefined ? 'Versión editada por ti.' : 'Versión original.'; $('mmsg').className = 'msg';
+  mPrev();
+}
+$('mkey').onchange = mLoad;
+$('mtext').oninput = mPrev;
+$('mSave').onclick = async () => {
+  const k = $('mkey').value, t = $('mtext').value.trim();
+  if (!t){ $('mmsg').textContent = 'El mensaje no puede quedar vacío (usa Restaurar original).'; $('mmsg').className = 'msg er'; return; }
+  const bad = [...t.matchAll(/\{(\w+)\}/g)].map(x => x[1]).filter(x => !VNAMES.includes(x));
+  const {error} = await sb.from('plantillas_whatsapp').upsert({clave:k, texto:t, updated_at:new Date().toISOString()});
+  if (error){ $('mmsg').textContent = error.message; $('mmsg').className = 'msg er'; return; }
+  OVR[k] = t;
+  $('mmsg').textContent = bad.length ? 'Guardado, pero {'+bad.join('}, {')+'} no existe y saldrá tal cual.' : 'Guardado.';
+  $('mmsg').className = 'msg ' + (bad.length ? 'er' : 'ok');
+};
+$('mReset').onclick = async () => {
+  const k = $('mkey').value;
+  if (!confirm('¿Volver al texto original de este mensaje?')) return;
+  const {error} = await sb.from('plantillas_whatsapp').delete().eq('clave',k);
+  if (error){ $('mmsg').textContent = error.message; $('mmsg').className = 'msg er'; return; }
+  delete OVR[k]; mLoad(); $('mmsg').textContent = 'Restaurado al original.'; $('mmsg').className = 'msg ok';
 };
 
 /* formulario (popup) */
@@ -360,8 +416,8 @@ $('btnContacto').onclick = () => {
 };
 function gsearch(q){ window.open('https://www.google.com/search?q='+encodeURIComponent(q),'_blank','noopener'); }
 const sTxt = () => ($('negocio').value.trim()+' '+$('ciudad').value.trim()).trim();
-$('btnSIg').onclick = () => { if (!sTxt()){ $('fmsg').textContent='Escribe el nombre del negocio.'; $('fmsg').className='msg er'; return; } $('fmsg').textContent=''; gsearch('site:instagram.com '+sTxt()); };
-$('btnSFb').onclick = () => { if (!sTxt()){ $('fmsg').textContent='Escribe el nombre del negocio.'; $('fmsg').className='msg er'; return; } $('fmsg').textContent=''; gsearch('site:facebook.com '+sTxt()); };
+$('btnSIg').onclick = () => { if (!$('negocio').value.trim()){ $('fmsg').textContent='Escribe el nombre del negocio.'; $('fmsg').className='msg er'; return; } $('fmsg').textContent=''; gsearch('site:instagram.com '+sTxt()); };
+$('btnSFb').onclick = () => { if (!$('negocio').value.trim()){ $('fmsg').textContent='Escribe el nombre del negocio.'; $('fmsg').className='msg er'; return; } $('fmsg').textContent=''; gsearch('site:facebook.com '+sTxt()); };
 $('btnSTel').onclick = () => {
   const n = phone($('telefono').value.trim(), $('tel_tipo').value);
   if (!n){ $('fmsg').textContent = 'Escribe un teléfono válido (con DDD).'; $('fmsg').className = 'msg er'; return; }
@@ -435,7 +491,7 @@ window.addEventListener('appinstalled', () => { $('btnInstall').hidden = true; }
 /* sesión */
 function show(s){
   $('login').hidden = !!s; $('app').hidden = !s;
-  if (s){ load(); const v = location.hash.slice(1); go(TITLES[v] ? v : 'home'); }
+  if (s){ loadTpl().catch(()=>{}); load(); const v = location.hash.slice(1); go(TITLES[v] ? v : 'home'); }
 }
 $('btnLogin').onclick = async () => {
   const {error} = await sb.auth.signInWithPassword({email:$('em').value.trim(),password:$('pw').value});
