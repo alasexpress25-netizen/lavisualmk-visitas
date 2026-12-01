@@ -749,12 +749,14 @@ const RUBROS = {
  'Servicios':['advocacia','contabilidade','escola e cursos','idiomas e música','fotografia e filmagem','gráfica e comunicação visual','eventos, buffet e festas','limpeza e serviços gerais','assistência técnica e informática','seguros e despachante']
 };
 let busq = [];
+const vacia = b => Number(b.encontrados)===0 && Number(b.nuevos)===0;
+const valida = b => !vacia(b);
 async function bLoad(){
   const {data,error} = await sb.from('lv_busquedas').select('*').order('km_desde',{ascending:true});
   if (error){ $('bmsg').textContent = 'No se pudo leer el historial: '+error.message; $('bmsg').className='msg er'; return; }
   busq = data; bRender();
 }
-function bTope(){ return busq.filter(b => b.rubro==='todos').reduce((m,b) => Math.max(m,Number(b.km_hasta)),0); }
+function bTope(){ return busq.filter(b => b.rubro==='todos' && valida(b)).reduce((m,b) => Math.max(m,Number(b.km_hasta)),0); }
 function bRender(){
   const h = $('bhist'); h.textContent = '';
   if (!busq.length){ const p = document.createElement('p'); p.textContent = 'Todavía no hay búsquedas registradas.'; h.appendChild(p); }
@@ -762,7 +764,7 @@ function bRender(){
     const d = document.createElement('div'); d.className = 'it';
     const t = document.createElement('b'); t.textContent = b.rubro+' · '+Number(b.km_desde)+' a '+Number(b.km_hasta)+' km';
     const m = document.createElement('small');
-    m.textContent = new Date(b.created_at).toLocaleDateString('es-AR',{timeZone:'America/Sao_Paulo'})+' · encontrados '+b.encontrados+' · nuevos '+b.nuevos+(b.notas?' · '+b.notas:'');
+    m.textContent = new Date(b.created_at).toLocaleDateString('es-AR',{timeZone:'America/Sao_Paulo'})+' · encontrados '+b.encontrados+' · nuevos '+b.nuevos+(b.notas?' · '+b.notas:'')+(vacia(b)?' · sin resultados: se puede repetir':'');
     d.appendChild(t); d.appendChild(m); h.appendChild(d);
   });
   const tope = bTope(), msg = $('bsug');
@@ -776,7 +778,7 @@ function bRender(){
 function bRubro(){ return $('bRubro').value || 'todos'; }
 function bFillRubros(){
   const sel = $('bRubro'), cur = sel.value || 'todos', d = Number($('bDesde').value), hh = Number($('bHasta').value), ok = hh > d;
-  const hecho = r => ok && busq.some(b => b.rubro===r && d < Number(b.km_hasta) && hh > Number(b.km_desde));
+  const hecho = r => ok && busq.some(b => valida(b) && b.rubro===r && d < Number(b.km_hasta) && hh > Number(b.km_desde));
   sel.textContent = '';
   const add = (par,v,t) => { const o = document.createElement('option'); o.value = v; o.textContent = (hecho(v)?'✓ ':'')+t; par.appendChild(o); };
   add(sel,'todos','Todos (búsqueda general)');
@@ -790,7 +792,7 @@ function bFillRubros(){
   $('bprog').textContent = ok ? 'En este anillo: '+hechos+' de '+tot+' rubros ya buscados (✓). Los marcados no se pueden repetir.' : '';
   $('bprog').className = 'msg';
 }
-function bSolapa(d,hh){ const r = bRubro(); return busq.find(b => b.rubro===r && d < Number(b.km_hasta) && hh > Number(b.km_desde)); }
+function bSolapa(d,hh){ const r = bRubro(); return busq.find(b => valida(b) && b.rubro===r && d < Number(b.km_hasta) && hh > Number(b.km_desde)); }
 function bTxt(){
   bFillRubros();
   const d = Number($('bDesde').value), hh = Number($('bHasta').value), m = $('bmsg'), rb = bRubro();
@@ -798,7 +800,8 @@ function bTxt(){
   const s = bSolapa(d,hh);
   if (s){ m.textContent = 'Ese rango ya se buscó para "'+bRubro()+'" ('+Number(s.km_desde)+' a '+Number(s.km_hasta)+' km). Elige otro anillo u otro rubro.'; m.className = 'msg er'; $('bTxt').value = ''; return false; }
   m.textContent = ''; m.className = 'msg';
-  const hist = busq.length ? busq.map(b => '- '+b.rubro+': '+Number(b.km_desde)+' a '+Number(b.km_hasta)+' km ('+new Date(b.created_at).toLocaleDateString('es-AR',{timeZone:'America/Sao_Paulo'})+', '+b.nuevos+' nuevos)').join('\n') : '- (ninguna)';
+  const bv = busq.filter(valida);
+  const hist = bv.length ? bv.map(b => '- '+b.rubro+': '+Number(b.km_desde)+' a '+Number(b.km_hasta)+' km ('+new Date(b.created_at).toLocaleDateString('es-AR',{timeZone:'America/Sao_Paulo'})+', '+b.nuevos+' nuevos)').join('\n') : '- (ninguna)';
   $('bTxt').value = [
 '# RUTINA SEMANAL · Clientes nuevos para La Visual MK',
 'Supabase: redaqqxoeciycqgjhpbv · tablas lv_prospectos y lv_busquedas.',
@@ -814,8 +817,8 @@ function bTxt(){
 '',
 '1. Conexión: ejecuta select id, rubro, km_desde, km_hasta from lv_busquedas. Si falla, detente y pídeme que conecte Supabase. Historial que vio la app al copiar (la base es la fuente real):',
 hist,
-'   Si el anillo '+d+'–'+hh+' km (rubro \"'+rb+'\") se solapa con uno ya hecho, avísame y NO busques.',
-'2. Reservar: INSERT en lv_busquedas (rubro \"'+rb+'\" exactamente así, en minúsculas, km_desde '+d+', km_hasta '+hh+', encontrados 0, nuevos 0) RETURNING id.',
+'   Las filas con encontrados 0 y nuevos 0 son corridas fallidas: no cuentan como hechas. Si el anillo '+d+'–'+hh+' km (rubro \"'+rb+'\") se solapa con una fila que SÍ tiene resultados, avísame y NO busques.',
+'2. Reservar: INSERT en lv_busquedas (rubro \"'+rb+'\" exactamente así, en minúsculas, km_desde '+d+', km_hasta '+hh+', encontrados 0, nuevos 0) RETURNING id. Antes, si hay una fila vacía (encontrados 0 y nuevos 0) con el mismo rubro y rango, reutiliza su id sin insertar otra; si es una fila vacía que solapa solo en parte, bórrala primero (DELETE) para que la base no bloquee el INSERT.',
 '3. Buscar con los límites de arriba. Solo teléfonos vistos en una fuente; nunca inventar.',
 '4. Excluir: '+CADENAS.join(', ')+', y en general supermercados, combustible, bancos, farmacias en red, franquicias y cadenas nacionales. Si dudas, fuera y lo mencionas.',
 '5. Cargar TODO en un único INSERT multi-fila en lv_prospectos con \"on conflict (tel_norm) where tel_norm <> \'\' do nothing\" y RETURNING negocio, ciudad. No compares antes: la base descarta repetidos. Sin teléfono = no se carga (solo listar).',
