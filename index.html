@@ -88,6 +88,7 @@ dialog::backdrop{background:#0008}
     <button data-v="clientes">👥 Clientes</button>
     <button data-v="mensajes">✏️ Mensajes</button>
     <button data-v="precios">💲 Precios</button>
+    <button data-v="buscar">🔎 Buscar nuevos</button>
     <button data-v="datos">📄 Datos para Claude</button>
     <button id="btnInstall" hidden>📲 Instalar app</button>
     <button class="out" id="btnOut">Salir</button>
@@ -129,6 +130,21 @@ dialog::backdrop{background:#0008}
       </div>
     </section>
 
+    <section id="v-buscar" hidden>
+      <div class="card">
+        <p style="margin:0 0 8px"><b>Rutina semanal para conseguir clientes nuevos.</b> Elige el anillo de distancia, copia la rutina y pégala en un chat de Claude con Supabase conectado. Claude revisa el historial, busca, descarta cadenas grandes y repetidos, y carga solo los nuevos.</p>
+        <div id="bhist"></div>
+        <div id="bsug" class="msg"></div>
+        <div style="margin-top:8px"><label>Rubro</label><select id="bRubro"></select><div id="bprog" class="msg"></div></div>
+        <div class="row" style="margin-top:8px">
+          <div style="flex:1"><label>Desde (km)</label><input id="bDesde" type="number" min="0" step="1" inputmode="numeric"></div>
+          <div style="flex:1"><label>Hasta (km)</label><input id="bHasta" type="number" min="1" step="1" inputmode="numeric"></div>
+        </div>
+        <div class="row" style="margin-top:8px"><button id="bCopy">Copiar rutina</button><button class="sec" id="bReload">Actualizar historial</button></div>
+        <div id="bmsg" class="msg"></div>
+        <textarea id="bTxt" readonly></textarea>
+      </div>
+    </section>
     <section id="v-datos" hidden>
       <div class="card">
         <p style="margin:0 0 8px">Resumen completo en Markdown. Cópialo o descárgalo y pásaselo a Claude en un chat nuevo.</p>
@@ -226,19 +242,20 @@ const sb = supabase.createClient('https://redaqqxoeciycqgjhpbv.supabase.co','sb_
 const $ = id => document.getElementById(id);
 const FIELDS = ['negocio','rubro','contacto','telefono','tel_tipo','instagram','facebook','web','ciudad','distancia_km','direccion','fuente','fecha_visita','canal','estado','servicio_ofrecido','que_dijo','objecion','proximo_paso','fecha_seguimiento','notas'];
 const ESTADOS = ['pendiente','contactado','interesado','negociando','cerrado','rechazado'];
-const TITLES = {home:'Inicio',clientes:'Clientes',mensajes:'Mensajes',precios:'Precios',datos:'Datos para Claude'};
+const TITLES = {home:'Inicio',clientes:'Clientes',mensajes:'Mensajes',precios:'Precios',buscar:'Buscar nuevos',datos:'Datos para Claude'};
 let rows = [], editId = null, filtro = 'pendiente', fCiudad = 'todas', fServ = 'todos';
 const hoy = () => new Date().toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'});
 
 /* navegación */
 function go(v){
-  ['home','clientes','mensajes','precios','datos'].forEach(k => $('v-'+k).hidden = k !== v);
+  ['home','clientes','mensajes','precios','buscar','datos'].forEach(k => $('v-'+k).hidden = k !== v);
   document.querySelectorAll('#side [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === v));
   $('title').textContent = TITLES[v];
   menu(false);
   if (v === 'datos') buildMd();
   if (v === 'mensajes') mLoad();
   if (v === 'precios') renderPrecios();
+  if (v === 'buscar') bLoad();
   if (location.hash !== '#'+v) history.replaceState(null,'','#'+v);
 }
 function menu(o){ $('side').classList.toggle('open',o); $('ov').hidden = !o; }
@@ -715,6 +732,112 @@ $('btnDown').onclick = () => {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([$('md').value],{type:'text/markdown'}));
   a.download = 'LaVisual_prospectos_'+hoy()+'.md'; a.click(); URL.revokeObjectURL(a.href);
+};
+
+/* buscar clientes nuevos (rutina para pegar en el chat) */
+const CADENAS = ['Koch','Angeloni','Giassi','Fort Atacadista','Atacadão','Comper','Bistek','Cooper','Havan','Magazine Luiza','Casas Bahia','Lojas Americanas','Renner','C&A','Riachuelo','Shell','Ipiranga','Petrobras / BR Mania','Ale','Raízen','Panvel','Drogasil','Droga Raia','Farmácias Associadas','Sicredi','Bradesco','Banco do Brasil','Caixa','Itaú','Santander','Correios','McDonald\'s','Burger King','Subway','Bob\'s','Habib\'s','O Boticário','Natura','Leroy Merlin','Tigre'];
+const RUBROS = {
+ 'Belleza y bienestar':['salão de beleza','barbearia','estética / spa','manicure e nail designer','sobrancelhas e cílios','tatuagem e piercing','massagem e terapias'],
+ 'Salud':['odontologia','clínica médica e especialistas','fisioterapia','psicologia','nutrição','óptica','laboratório e exames'],
+ 'Fitness y deporte':['academia','pilates','funcional e crossfit','artes marciais e dança','personal trainer'],
+ 'Mascotas':['pet shop','veterinária','banho e tosa'],
+ 'Gastronomía':['restaurante','hamburgueria','pizzaria','lanchonete e cafeteria','padaria e confeitaria','bar e choperia','sorveteria e açaí','marmitaria e food truck'],
+ 'Turismo':['pousada e hotel','agência de turismo e passeios','escola de surf e esportes aquáticos','aluguel de temporada'],
+ 'Inmuebles y construcción':['imobiliária','corretor de imóveis','construtora e engenharia','arquitetura e interiores','materiais de construção','marcenaria e móveis planejados','vidraçaria e serralheria'],
+ 'Comercio':['moda feminina','moda masculina e infantil','calçados','presentes e decoração','joias e bijuterias','floricultura','papelaria','celulares e eletrônicos','móveis e eletrodomésticos','produtos naturais','agropecuária'],
+ 'Automotriz':['oficina mecânica','auto elétrica','lava-jato e estética automotiva','autopeças','revenda de veículos','moto peças e oficina'],
+ 'Servicios':['advocacia','contabilidade','escola e cursos','idiomas e música','fotografia e filmagem','gráfica e comunicação visual','eventos, buffet e festas','limpeza e serviços gerais','assistência técnica e informática','seguros e despachante']
+};
+let busq = [];
+async function bLoad(){
+  const {data,error} = await sb.from('lv_busquedas').select('*').order('km_desde',{ascending:true});
+  if (error){ $('bmsg').textContent = 'No se pudo leer el historial: '+error.message; $('bmsg').className='msg er'; return; }
+  busq = data; bRender();
+}
+function bTope(){ return busq.filter(b => b.rubro==='todos').reduce((m,b) => Math.max(m,Number(b.km_hasta)),0); }
+function bRender(){
+  const h = $('bhist'); h.textContent = '';
+  if (!busq.length){ const p = document.createElement('p'); p.textContent = 'Todavía no hay búsquedas registradas.'; h.appendChild(p); }
+  busq.forEach(b => {
+    const d = document.createElement('div'); d.className = 'it';
+    const t = document.createElement('b'); t.textContent = b.rubro+' · '+Number(b.km_desde)+' a '+Number(b.km_hasta)+' km';
+    const m = document.createElement('small');
+    m.textContent = new Date(b.created_at).toLocaleDateString('es-AR',{timeZone:'America/Sao_Paulo'})+' · encontrados '+b.encontrados+' · nuevos '+b.nuevos+(b.notas?' · '+b.notas:'');
+    d.appendChild(t); d.appendChild(m); h.appendChild(d);
+  });
+  const tope = bTope(), msg = $('bsug');
+  if (tope >= 50){ msg.textContent = 'Radio de 50 km completo para "todos". Si quieres, amplía el máximo.'; msg.className = 'msg ok'; }
+  else {
+    msg.textContent = 'Siguiente anillo sugerido: '+tope+' a '+Math.min(tope+5,50)+' km.'; msg.className = 'msg ok';
+    if (!$('bDesde').value) { $('bDesde').value = tope; $('bHasta').value = Math.min(tope+5,50); }
+  }
+  bTxt();
+}
+function bRubro(){ return $('bRubro').value || 'todos'; }
+function bFillRubros(){
+  const sel = $('bRubro'), cur = sel.value || 'todos', d = Number($('bDesde').value), hh = Number($('bHasta').value), ok = hh > d;
+  const hecho = r => ok && busq.some(b => b.rubro===r && d < Number(b.km_hasta) && hh > Number(b.km_desde));
+  sel.textContent = '';
+  const add = (par,v,t) => { const o = document.createElement('option'); o.value = v; o.textContent = (hecho(v)?'✓ ':'')+t; par.appendChild(o); };
+  add(sel,'todos','Todos (búsqueda general)');
+  let tot = 0, hechos = 0;
+  Object.entries(RUBROS).forEach(([g,list]) => {
+    const og = document.createElement('optgroup'); og.label = g;
+    list.forEach(r => { add(og,r,r); tot++; if (hecho(r)) hechos++; });
+    sel.appendChild(og);
+  });
+  sel.value = cur;
+  $('bprog').textContent = ok ? 'En este anillo: '+hechos+' de '+tot+' rubros ya buscados (✓). Los marcados no se pueden repetir.' : '';
+  $('bprog').className = 'msg';
+}
+function bSolapa(d,hh){ const r = bRubro(); return busq.find(b => b.rubro===r && d < Number(b.km_hasta) && hh > Number(b.km_desde)); }
+function bTxt(){
+  bFillRubros();
+  const d = Number($('bDesde').value), hh = Number($('bHasta').value), m = $('bmsg'), rb = bRubro();
+  if (!(hh > d) || d < 0){ m.textContent = 'Revisa el rango: "hasta" debe ser mayor que "desde".'; m.className = 'msg er'; $('bTxt').value = ''; return false; }
+  const s = bSolapa(d,hh);
+  if (s){ m.textContent = 'Ese rango ya se buscó para "'+bRubro()+'" ('+Number(s.km_desde)+' a '+Number(s.km_hasta)+' km). Elige otro anillo u otro rubro.'; m.className = 'msg er'; $('bTxt').value = ''; return false; }
+  m.textContent = ''; m.className = 'msg';
+  const hist = busq.length ? busq.map(b => '- '+b.rubro+': '+Number(b.km_desde)+' a '+Number(b.km_hasta)+' km ('+new Date(b.created_at).toLocaleDateString('es-AR',{timeZone:'America/Sao_Paulo'})+', '+b.nuevos+' nuevos)').join('\n') : '- (ninguna)';
+  $('bTxt').value = [
+'# RUTINA SEMANAL · Clientes nuevos para La Visual MK',
+'',
+'Proyecto Supabase: redaqqxoeciycqgjhpbv · tablas: lv_prospectos y lv_busquedas.',
+'Centro de referencia: Imbituba, SC (centro). Rubro: '+(rb==='todos'?'TODOS':'"'+rb+'"')+'. Anillo pedido: '+d+' a '+hh+' km.',
+'',
+'## Paso 0 · Conexión',
+'Comprueba que tienes acceso a Supabase (por ejemplo, lista las filas de lv_busquedas). Si NO tienes conexión, detente y pídeme que la conecte. No sigas sin ella.',
+'',
+'## Paso 1 · Verificar que el anillo no se repitió',
+'Lee lv_busquedas. Historial que vio la app al copiar esta rutina (verifica en la base, que es la fuente real):',
+hist,
+'Si el anillo '+d+'–'+hh+' km (rubro "'+rb+'") se solapa con uno ya hecho, avísame y NO busques. La base también lo bloquea.',
+'',
+'## Paso 2 · Reservar la búsqueda',
+'Inserta una fila en lv_busquedas (rubro "'+rb+'" exactamente así, en minúsculas, km_desde '+d+', km_hasta '+hh+', encontrados 0, nuevos 0) y guarda su id.',
+'',
+'## Paso 3 · Buscar en la web',
+'Busca negocios '+(rb==='todos'?'de TODOS los rubros':'del rubro "'+rb+'" (incluye variantes y sinónimos en portugués)')+' en las localidades que caen dentro del anillo (calcula la distancia aproximada desde el centro de Imbituba). La búsqueda devuelve ~10 resultados por consulta: haz varias consultas por localidad y rubro. Nunca inventes datos: solo teléfonos que veas en una fuente.',
+'',
+'## Paso 4 · Excluir',
+'Descarta las redes grandes: '+CADENAS.join(', ')+', y en general supermercados, puestos de combustible, bancos, farmacias en red, franquicias y cadenas nacionales. Si dudas, déjalo fuera y menciónalo en el reporte.',
+'',
+'## Paso 5 · Evitar repetidos',
+'Compara con lv_prospectos por teléfono normalizado (columna tel_norm: solo dígitos, sin 55) y por nombre (nombre_norm). Inserta solo los nuevos, con "on conflict (tel_norm) where tel_norm <> \'\' do nothing". Solo carga negocios con teléfono; los que no tengan, lístalos aparte sin cargar.',
+'',
+'## Paso 6 · Cargar',
+'Campos: negocio, rubro, telefono (formato +55 48 9XXXX-XXXX), tel_tipo (vacío = auto), instagram, facebook, web, direccion, ciudad, distancia_km (aproximada, número), fuente = "Web (sin verificar)", estado = "pendiente", busqueda_id = id del Paso 2.',
+'',
+'## Paso 7 · Cerrar y reportar',
+'Actualiza la fila de lv_busquedas con encontrados y nuevos reales. Dame un reporte corto: encontrados, nuevos cargados, repetidos descartados, excluidos por ser cadena, sin teléfono, y la lista de los nuevos (negocio, ciudad, km). Al final sugiere el siguiente anillo.'
+  ].join('\n');
+  return true;
+}
+$('bDesde').oninput = bTxt; $('bHasta').oninput = bTxt; $('bRubro').onchange = bTxt; $('bReload').onclick = bLoad;
+$('bCopy').onclick = async () => {
+  if (!bTxt()) return;
+  try { await navigator.clipboard.writeText($('bTxt').value); $('bmsg').textContent = 'Rutina copiada. Pégala en el chat de Claude.'; $('bmsg').className = 'msg ok'; }
+  catch { $('bTxt').select(); $('bmsg').textContent = 'Selecciona y copia manualmente.'; $('bmsg').className = 'msg er'; }
 };
 
 /* PWA: service worker + instalación */
