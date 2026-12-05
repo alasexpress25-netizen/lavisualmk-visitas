@@ -257,7 +257,7 @@ dialog::backdrop{background:#0008}
 <div id="toast" hidden></div>
 
 <script>
-const sb = supabase.createClient('https://redaqqxoeciycqgjhpbv.supabase.co','sb_publishable_XYeljNeSm2awnovoTvzXiQ_va4cFyvU');
+const sb = supabase.createClient('https://redaqqxoeciycqgjhpbv.supabase.co','sb_publishable_XYeljNeSm2awnovoTvzXiQ_va4cFyvU',{auth:{storageKey:'lv-auth'}});
 const $ = id => document.getElementById(id);
 const FIELDS = ['negocio','rubro','contacto','telefono','tel_tipo','instagram','facebook','web','ciudad','distancia_km','direccion','fuente','fecha_visita','canal','estado','servicio_ofrecido','que_dijo','objecion','proximo_paso','fecha_seguimiento','notas'];
 const ESTADOS = ['pendiente','contactado','interesado','negociando','cerrado','rechazado'];
