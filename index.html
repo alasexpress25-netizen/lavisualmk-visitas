@@ -116,6 +116,7 @@ dialog::backdrop{background:#0008}
         <select id="cEstado"><option value="todos">Estado: todos</option><option>pendiente</option><option>contactado</option><option>interesado</option><option>negociando</option><option>cerrado</option><option>rechazado</option></select>
         <select id="cTel"><option value="todos">Teléfono: todos</option><option value="con">Con teléfono</option><option value="sin">Sin teléfono</option></select>
         <select id="cIg"><option value="todos">Instagram: todos</option><option value="con">Con Instagram</option><option value="sin">Sin Instagram</option></select>
+        <select id="cPais" hidden><option value="todos">País: todos</option><option value="BR">Brasil</option><option value="AR">Argentina</option></select>
       </div>
       <small id="cCount" style="display:block;margin:-4px 0 8px;color:var(--mu,#8b949e)"></small>
       </div>
@@ -129,6 +130,8 @@ dialog::backdrop{background:#0008}
 
     <section id="v-mensajes" hidden>
       <div class="card">
+        <label>Idioma</label>
+        <select id="mlang"><option value="pt">Português (Brasil)</option><option value="es">Español (Argentina)</option></select>
         <label>Mensaje a editar</label>
         <select id="mkey"><option value="primer">Primer contacto</option><option value="seg">Seguimiento</option><option value="oferta">Propuesta (depois do interesse)</option><option value="mat">Pedir material (cliente cerrado)</option><option value="contacto">Guardar mi contacto (en la visita)</option></select>
         <label>Texto</label><textarea id="mtext" style="min-height:260px"></textarea>
@@ -142,9 +145,10 @@ dialog::backdrop{background:#0008}
 
     <section id="v-buscar" hidden>
       <div class="card">
-        <p style="margin:0 0 8px"><b>Rutina semanal para conseguir clientes nuevos.</b> Elige el anillo de distancia, copia la rutina y pégala en un chat de Claude con Supabase conectado. Versión liviana: máx. 12 búsquedas y 25 negocios por corrida, carga en un solo INSERT.</p>
+        <p style="margin:0 0 8px"><b>Rutina semanal para conseguir clientes nuevos.</b> Elige el origen (Brasil o Argentina) y el anillo de distancia, copia la rutina y pégala en un chat de Claude con Supabase conectado. Versión liviana: máx. 12 búsquedas y 25 negocios por corrida, carga en un solo INSERT.</p>
         <div id="bhist"></div>
         <div id="bsug" class="msg"></div>
+        <div style="margin-top:8px"><label>Origen (desde dónde se miden los km)</label><select id="bOrigen"></select></div>
         <div style="margin-top:8px"><label>Rubro</label><select id="bRubro"></select><div id="bprog" class="msg"></div></div>
         <div class="row" style="margin-top:8px">
           <div style="flex:1"><label>Desde (km)</label><input id="bDesde" type="number" min="0" step="1" inputmode="numeric"></div>
@@ -180,7 +184,8 @@ dialog::backdrop{background:#0008}
   <label>Facebook</label><input id="facebook" placeholder="página o link">
   <div class="acts" style="flex-wrap:wrap"><button class="sec sm" id="btnSIg" type="button">🔎 Instagram</button><button class="sec sm" id="btnSFb" type="button">🔎 Facebook</button><button class="sec sm" id="btnSTel" type="button">🔎 Por teléfono</button></div>
   <button class="wa sm" id="btnContacto" style="margin-top:8px">📲 Enviar mi contacto por WhatsApp</button>
-  <div class="row"><div><label>Ciudad</label><input id="ciudad"></div><div><label>Distancia desde Imbituba (km)</label><input id="distancia_km" inputmode="decimal"></div></div><label>Dirección</label><input id="direccion"><div class="row"><div><label>Web</label><input id="web" placeholder="vacío = no tiene"></div><div><label>Fuente</label><input id="fuente" placeholder="Google Maps, Instagram..."></div></div>
+  <div id="paisBox"><label>País</label><select id="pais"><option value="BR">Brasil</option><option value="AR">Argentina</option></select></div>
+  <div class="row"><div><label>Ciudad</label><input id="ciudad"></div><div><label id="distLab">Distancia desde Imbituba (km)</label><input id="distancia_km" inputmode="decimal"></div></div><label>Dirección</label><input id="direccion"><div class="row"><div><label>Web</label><input id="web" placeholder="vacío = no tiene"></div><div><label>Fuente</label><input id="fuente" placeholder="Google Maps, Instagram..."></div></div>
   <div class="row">
     <div><label>Fecha</label><input id="fecha_visita" type="date"></div>
     <div><label>Canal</label><select id="canal"><option value="whatsapp">WhatsApp</option><option value="instagram">Instagram DM</option><option value="facebook">Facebook</option><option value="llamada">Llamada</option><option value="visita">Visita</option><option value="email">Email</option></select></div>
@@ -205,6 +210,8 @@ dialog::backdrop{background:#0008}
 
 <dialog id="dwa">
   <b id="watitle">WhatsApp</b>
+  <label>Idioma del mensaje</label>
+  <select id="walang"><option value="pt">Português</option><option value="es">Español</option></select>
   <label>Mensaje base</label>
   <select id="watpl"><option value="primer">Primer contacto</option><option value="seg">Seguimiento</option><option value="oferta">Proposta (depois do interesse)</option><option value="mat">Pedir material (cliente cerrado)</option>
     <option value="contacto">Guardar mi contacto (en la visita)</option></select>
@@ -258,6 +265,23 @@ const TITLES = {home:'Inicio',clientes:'Clientes',mensajes:'Mensajes',precios:'P
 let rows = [], editId = null, editRow = null, filtro = 'pendiente', fCiudad = 'todas', fServ = 'todos';
 /* seguimiento por canal: <canal>_etapa y <canal>_fecha en lv_prospectos (ver canales.sql) */
 let HAS_CH = false, fCanal = 'todos', fEtapa = 'todas', hOpen = true;
+/* país: columna pais ('BR' | 'AR') en lv_prospectos y lv_busquedas (ver migracion_pais.sql) */
+let HAS_PAIS = false, fPais = 'todos';
+const PAISN = {BR:'Brasil', AR:'Argentina'};
+const paisDe = r => r.pais || 'BR';
+/* Orígenes desde donde se miden los anillos de búsqueda. Para cambiar un domicilio, edita "label"/"corto" y "lat"/"lng".
+   lat/lng de los domicilios = pin exacto de Google Maps. Las de "locs" son aproximadas (centro de cada localidad).
+   "locs" = localidades candidatas [nombre, lat, lng]; la distancia a cada una se calcula en línea recta (haversine) desde lat/lng. */
+const kmEntre = (a,b,c,d) => { const R = 6371, t = x => x*Math.PI/180, dl = t(d-b), dp = t(c-a);
+  const h = Math.sin(dp/2)**2 + Math.cos(t(a))*Math.cos(t(c))*Math.sin(dl/2)**2; return 2*R*Math.asin(Math.sqrt(h)); };
+const locsEnAnillo = (o,d,hh) => o.locs.map(l => ({n:l[0], km:kmEntre(o.lat,o.lng,l[1],l[2])}))
+  .filter(l => l.km >= d && l.km < hh).sort((a,b) => a.km-b.km);
+const ORIGENES = {
+  BR: {pais:'BR', nombre:'Brasil', label:'Rua Manoel Domingo Maciel 250, Arroio, Imbituba, Santa Catarina, Brasil', corto:'Imbituba', maxKm:50, lat:-28.1659283, lng:-48.6815971,
+    locs:[['Arroio (domicilio)',-28.1659283,-48.6815971],['Imbituba (centro)',-28.2400,-48.6703],['Vila Nova (Imbituba)',-28.2300,-48.6640],['Mirim (Imbituba)',-28.2640,-48.6560],["Campo D'una",-28.2150,-48.6570],['Ibiraquera',-28.1660,-48.6670],['Praia do Rosa',-28.1290,-48.6390],['Imaruí',-28.3367,-48.8183],['Garopaba',-28.0275,-48.6153],['Pescaria Brava',-28.4000,-48.8900],['Laguna',-28.4821,-48.7806],['Paulo Lopes',-27.9619,-48.6844],['Armazém',-28.2475,-49.0233],['Capivari de Baixo',-28.4469,-48.9611],['Gravatal',-28.3225,-49.0408],['Tubarão',-28.4667,-49.0069]]},
+  AR: {pais:'AR', nombre:'Argentina', label:'Pintos 1960, Banfield, Buenos Aires, Argentina', corto:'Pintos 1960, Banfield', maxKm:50, lat:-34.7465028, lng:-58.3716233,
+    locs:[['Banfield',-34.7431,-58.3956],['Lomas de Zamora',-34.7609,-58.4033],['Remedios de Escalada',-34.7217,-58.4000],['Lanús',-34.7078,-58.3919],['Temperley',-34.7833,-58.3961],['Adrogué',-34.7978,-58.3961],['Turdera',-34.7967,-58.4125],['Llavallol',-34.7969,-58.4306],['Wilde',-34.7064,-58.3242],['Avellaneda',-34.6619,-58.3653],['Burzaco',-34.8319,-58.3922],['Monte Grande',-34.8167,-58.4667],['Barracas (CABA)',-34.6444,-58.3689],['Bernal',-34.7083,-58.2764],['Parque Patricios (CABA)',-34.6361,-58.4056],['Florencio Varela',-34.8167,-58.2833],['Quilmes',-34.7206,-58.2546],['Longchamps',-34.8667,-58.3833],['Microcentro (CABA)',-34.6037,-58.3816],['San Justo',-34.6811,-58.5614],['Ezeiza',-34.8547,-58.5231],['Berazategui',-34.7633,-58.2108],['Palermo (CABA)',-34.5800,-58.4300],['Morón',-34.6534,-58.6198],['Vicente López',-34.5260,-58.4790]]}
+};
 const CHS = ['wa','ig','fb'], CHN = {wa:'WhatsApp',ig:'Instagram',fb:'Facebook'}, CHC = {wa:'WA',ig:'IG',fb:'FB'};
 const ETAPAS = [['primer_mensaje','primer mensaje'],['seguimiento','seguimiento'],['propuesta','propuesta'],['material','material'],['respondio','respondió']];
 const ETLAB = Object.fromEntries(ETAPAS), ETAPA_TPL = {primer:'primer_mensaje',seg:'seguimiento',oferta:'propuesta',mat:'material'};
@@ -299,16 +323,16 @@ $('ov').onclick = () => menu(false);
 async function load(){
   const {data,error} = await sb.from('lv_prospectos').select('*').order('created_at',{ascending:false}).order('negocio',{ascending:true});
   if (error){ alert(error.message); return; }
-  rows = data; HAS_CH = data.length > 0 && Object.prototype.hasOwnProperty.call(data[0],'wa_etapa'); renderAll();
+  rows = data; HAS_CH = data.length > 0 && Object.prototype.hasOwnProperty.call(data[0],'wa_etapa'); HAS_PAIS = data.length > 0 && Object.prototype.hasOwnProperty.call(data[0],'pais'); renderAll();
 }
-function renderAll(){ setHH(); renderSeg(); renderChips(); renderClientes(); if(!$('v-datos').hidden) buildMd(); }
+function renderAll(){ $('cPais').hidden = !HAS_PAIS; setHH(); renderSeg(); renderChips(); renderClientes(); if(!$('v-datos').hidden) buildMd(); }
 
 function item(r, acts){
   const d = document.createElement('div'); d.className = 'it';
   const b = document.createElement('b'); b.textContent = r.negocio;
   const t = document.createElement('span'); t.className = 'tag'; t.textContent = r.estado; b.appendChild(t);
   const s = document.createElement('small');
-  s.textContent = [r.fecha_visita,r.canal,r.rubro,r.ciudad&&(r.ciudad+(r.distancia_km!=null?' '+r.distancia_km+' km':'')),r.servicio_ofrecido,r.contacto,r.telefono].filter(Boolean).join(' · ')
+  s.textContent = [r.pais==='AR'&&'🇦🇷',r.fecha_visita,r.canal,r.rubro,r.ciudad&&(r.ciudad+(r.distancia_km!=null?' '+r.distancia_km+' km':'')),r.servicio_ofrecido,r.contacto,r.telefono].filter(Boolean).join(' · ')
     + (r.proximo_paso ? '\n→ '+r.proximo_paso+(r.fecha_seguimiento?' ('+r.fecha_seguimiento+')':'') : '')
     + (r.objecion ? '\n⚠ '+r.objecion : '')
     + (chParts(r).length ? '\n💬 '+chParts(r).join(' · ') : '');
@@ -333,7 +357,8 @@ function renderList(el, list, acts){
   list.forEach(r => el.appendChild(item(r,acts)));
 }
 const HAS_CIUDAD = FIELDS.includes('ciudad');
-const passBase = r => !HAS_CIUDAD || ((fCiudad==='todas'||r.ciudad===fCiudad) && (fServ==='todos'||(r.servicio_ofrecido||'')===fServ));
+const passPais = r => !HAS_PAIS || fPais==='todos' || paisDe(r)===fPais;
+const passBase = r => passPais(r) && (!HAS_CIUDAD || ((fCiudad==='todas'||r.ciudad===fCiudad) && (fServ==='todos'||(r.servicio_ofrecido||'')===fServ)));
 const pass = r => passBase(r) && (!HAS_CH || chMatch(r,fCanal,fEtapa));
 const BYNAME = (a,b) => (a.negocio||'').localeCompare(b.negocio||'');
 const hasTxt = v => !!(v && String(v).trim());
@@ -346,6 +371,7 @@ function chipRow(c, items, cur, set, label){
 function resumenFiltros(){
   const p = [filtro];
   if (HAS_CH){ if (fCanal!=='todos') p.push((CANALES.find(x => x[0]===fCanal)||[])[1]); if (fEtapa!=='todas' && fCanal!=='ninguno') p.push(ETLAB[fEtapa]); }
+  if (HAS_PAIS && fPais!=='todos') p.push(PAISN[fPais]);
   if (HAS_CIUDAD){ if (fCiudad!=='todas') p.push(fCiudad); if (fServ!=='todos') p.push(fServ); }
   return p.join(' · ');
 }
@@ -357,15 +383,18 @@ function renderChips(){
   const sm = document.createElement('small'); sm.style.color = 'var(--mu)'; sm.textContent = resumenFiltros();
   hd.append(tg,sm); c.appendChild(hd);
   if (rows.length && !HAS_CH){ const w = document.createElement('small'); w.style.cssText = 'display:block;color:var(--er);margin-bottom:6px'; w.textContent = 'Para registrar y filtrar por WhatsApp / Instagram / Facebook falta ejecutar canales.sql en Supabase.'; c.appendChild(w); }
+  if (rows.length && !HAS_PAIS){ const w = document.createElement('small'); w.style.cssText = 'display:block;color:var(--er);margin-bottom:6px'; w.textContent = 'Para usar País (Brasil / Argentina) falta ejecutar migracion_pais.sql en Supabase.'; c.appendChild(w); }
   if (!hOpen) return;
   chipRow(c, ['todos',...ESTADOS].map(e => [e,e,e==='todos'?cnt(() => true):cnt(r => r.estado===e)]), filtro, k => filtro = k, 'Estado');
   if (HAS_CH){
     chipRow(c, CANALES.map(([k,l]) => [k,l,rows.filter(r => passBase(r) && chMatch(r,k,'todas')).length]), fCanal, k => fCanal = k, 'Canal');
     if (fCanal!=='ninguno') chipRow(c, [['todas','todas',rows.filter(r => passBase(r) && chMatch(r,fCanal,'todas')).length],...ETAPAS.map(([k,l]) => [k,l,rows.filter(r => passBase(r) && chMatch(r,fCanal,k)).length])], fEtapa, k => fEtapa = k, 'Etapa');
   }
+  if (HAS_PAIS) chipRow(c, [['todos','todos',rows.length],...Object.entries(PAISN).map(([k,l]) => [k,l,rows.filter(r => paisDe(r)===k).length])], fPais, k => { fPais = k; fCiudad = 'todas'; }, 'País');
   if (!HAS_CIUDAD) return;
-  const cs = [...new Set(rows.map(r => r.ciudad).filter(Boolean))].sort();
-  chipRow(c, [['todas','todas',rows.length],...cs.map(x => [x,x,rows.filter(r => r.ciudad===x).length])], fCiudad, k => fCiudad = k, 'Ciudad');
+  const rp = rows.filter(passPais);
+  const cs = [...new Set(rp.map(r => r.ciudad).filter(Boolean))].sort();
+  chipRow(c, [['todas','todas',rp.length],...cs.map(x => [x,x,rp.filter(r => r.ciudad===x).length])], fCiudad, k => fCiudad = k, 'Ciudad');
   const sv = {bot:'bot',biolink:'biolink',trafego:'tráfego',redes:'redes',video:'video',site:'sitio'};
   chipRow(c, [['todos','servicio',rows.length],...Object.entries(sv).map(([k,l]) => [k,l,rows.filter(r => r.servicio_ofrecido===k).length])], fServ, k => fServ = k, 'Servicio');
 }
@@ -397,37 +426,51 @@ function fillCiudad(){
 function renderClientes(){
   fillCiudad();
   const q = $('q').value.trim().toLowerCase();
-  const est = $('cEstado').value, tel = $('cTel').value, ig = $('cIg').value, ci = $('cCiudad') ? $('cCiudad').value : 'todas';
+  const est = $('cEstado').value, tel = $('cTel').value, ig = $('cIg').value, ci = $('cCiudad') ? $('cCiudad').value : 'todas', pa = $('cPais').value;
   const l = rows.filter(r =>
     (!q || [r.negocio,r.rubro,r.contacto,r.telefono,r.instagram,r.ciudad,r.servicio_ofrecido].join(' ').toLowerCase().includes(q)) &&
     (est==='todos' || r.estado===est) &&
     (tel==='todos' || (tel==='con') === hasTxt(r.telefono)) &&
     (ig==='todos' || (ig==='con') === hasTxt(r.instagram)) &&
-    (ci==='todas' || r.ciudad===ci)
+    (ci==='todas' || r.ciudad===ci) &&
+    (pa==='todos' || !HAS_PAIS || paisDe(r)===pa)
   ).sort(SORTS[$('cSort').value] || BYNAME);
   $('cCount').textContent = l.length+' de '+rows.length;
   renderList($('clist'), l, true);
 }
-['cSort','cEstado','cTel','cIg'].forEach(id => $(id).onchange = renderClientes);
+['cSort','cEstado','cTel','cIg','cPais'].forEach(id => $(id).onchange = renderClientes);
 if (HAS_CIUDAD){ const o = document.createElement('option'); o.value = 'dist'; o.textContent = 'Orden: distancia'; $('cSort').appendChild(o); }
 $('q').oninput = renderClientes;
 $('cTog').onclick = () => { $('cfb').hidden = !$('cfb').hidden; };
 
 /* whatsapp */
-function phone(t, tipo){
+/* Argentina: acepta +54 9 11 5555-1234, 011 15 5555-1234, 11 5555-1234, etc. WhatsApp usa 549 + área + número; llamada usa 54 + área + número. */
+function phoneAR(t, tipo){
+  let d = t.replace(/\D/g,''), mob = false;
+  if (d.startsWith('54')){ d = d.slice(2); if (d.startsWith('9')){ d = d.slice(1); mob = true; } }
+  d = d.replace(/^0/,'');
+  if (d.length === 12){ for (const a of [2,3,4]) if (d.slice(a,a+2) === '15'){ d = d.slice(0,a)+d.slice(a+2); mob = true; break; } }
+  if (d.length !== 10) return null;
+  const m = tipo==='whatsapp' ? true : tipo==='fijo' ? false : mob;
+  return {num:(m ? '549' : '54')+d, mobile:m};
+}
+function phone(t, tipo, pais){
   if (!t) return null;
+  if (pais === 'AR') return phoneAR(t, tipo);
   let d = t.replace(/\D/g,''); if (d.startsWith('55') && d.length >= 12) d = d.slice(2);
   if (d.length < 10 || d.length > 11) return null;
   return {num:'55'+d, mobile: tipo==='whatsapp' ? true : tipo==='fijo' ? false : (d.length===11 && d[2]==='9')};
 }
 function waBtn(r){
-  const n = phone(r.telefono, r.tel_tipo); if (!n) return null;
+  const n = phone(r.telefono, r.tel_tipo, paisDe(r)); if (!n) return null;
   const b = document.createElement('button');
   if (n.mobile){ b.className = 'wa sm'; b.textContent = 'WhatsApp'; b.onclick = ev => { ev.stopPropagation(); openWa(r,n.num); }; }
   else { b.className = 'sec sm'; b.textContent = 'Llamar'; b.onclick = ev => { ev.stopPropagation(); location.href = 'tel:+'+n.num; }; }
   return b;
 }
-const hi = r => 'Olá' + (r.contacto ? ', '+r.contacto.split(' ')[0] : '') + ', tudo bem?';
+/* idioma de los mensajes: 'pt' (Brasil) o 'es' (Argentina). Por defecto según el país del prospecto; se puede cambiar al enviar y al editar. */
+const langDe = r => paisDe(r)==='AR' ? 'es' : 'pt';
+const hi = (r,l) => { const n = r.contacto ? ', '+r.contacto.split(' ')[0] : ''; return l==='es' ? 'Hola'+n+', ¿cómo andás?' : 'Olá'+n+', tudo bem?'; };
 const SITE = 'lavisualmk.alastecno.com', TEL = '+55 48 99118-0841';
 const GAP = {
   bot: r => ['você já deixou de responder um cliente no Instagram ou no WhatsApp por estar em atendimento ou fora do horário comercial? Isso é comum, e quem não recebe resposta rápida costuma buscar outra opção.',
@@ -445,7 +488,23 @@ const GAP = {
   '': r => ['seu negócio realiza um ótimo trabalho, mas ainda é pouco conhecido fora do seu círculo de clientes? Isso é comum.',
     'Nós somos uma agência de marketing digital da região: cuidamos de tráfego pago, redes sociais, vídeos, sites e de um bot que atende os clientes nas redes 24 horas por dia.']
 };
-const gap = r => (GAP[r.servicio_ofrecido || ''] || GAP[''])(r);
+const GAP_ES = {
+  bot: r => ['¿alguna vez dejaste de responderle a un cliente en Instagram o WhatsApp por estar atendiendo o fuera del horario comercial? Es muy común, y quien no recibe una respuesta rápida suele buscar otra opción.',
+    'Tenemos un bot que responde los mensajes directos y los comentarios de tu negocio las 24 horas, incluso de madrugada y los fines de semana, con la información que vos definas (servicios, horarios y precios).'],
+  biolink: r => ['¿alguna vez necesitaste enviarles a tus clientes varios links por separado (WhatsApp, turnos, ubicación, carta)? Es muy común, porque la bio de Instagram acepta un solo link.',
+    'Tenemos un biolink completo, estilo Linktree pero con más recursos: reúne todo en una sola página, con la identidad de tu negocio. Vos mismo editás los links cuando quieras, sin depender de terceros.'],
+  trafego: r => ['¿alguna vez impulsaste una publicación o invertiste en anuncios sin poder medir el retorno? Es común: aparecen likes, pero pocos mensajes de clientes reales.',
+    'Nos encargamos de la publicidad paga de tu negocio: creamos y seguimos las campañas para generar contactos de personas de la zona interesadas en comprar, y te mostramos qué está funcionando.'],
+  redes: r => ['¿te falta tiempo para mantener actualizadas las redes sociales de tu negocio? Es común: quien está a cargo está atendiendo y el Instagram queda parado semanas.',
+    'Nos encargamos de las redes de tu negocio: planificamos, creamos y publicamos el contenido, y además respondemos a los clientes. Vos te dedicás a la atención y el perfil se mantiene activo.'],
+  video: r => ['¿tu negocio es elogiado por los clientes, pero el Instagram no lo refleja como debería? Es común: el trabajo es bueno, pero el perfil no transmite esa imagen.',
+    'Filmamos y editamos videos cortos de tu negocio (equipo, ambiente y servicios), en el formato ideal para Reels e Historias, para destacar tu diferencial.'],
+  site: r => ['cuando alguien busca '+r.negocio+' en Google, ¿qué aparece? Mucha gente busca antes de visitar, y quien no tiene sitio web, o lo tiene desactualizado, termina perdiendo clientes frente a quien aparece mejor.',
+    'Creamos sitios web profesionales para negocios de la zona: con excelente visualización en el celular, tus servicios, ubicación y botón directo a WhatsApp.'],
+  '': r => ['¿tu negocio hace un excelente trabajo, pero todavía es poco conocido fuera de tu círculo de clientes? Es muy común.',
+    'Somos una agencia de marketing digital de la zona: nos encargamos de publicidad paga, redes sociales, videos, sitios web y de un bot que atiende a los clientes en las redes las 24 horas.']
+};
+const gap = (r,l) => ((l==='es' ? GAP_ES : GAP)[r.servicio_ofrecido || ''] || (l==='es' ? GAP_ES : GAP)[''])(r);
 const DEF = {
  "primer": "{saludo} Meu nome é Federico, da La Visual MK.\n\nGostaria de fazer uma pergunta: {pregunta}\n\n{solucion}\n\nConheça um pouco do nosso trabalho em {sitio}.\n\nCaso faça sentido para você, estou à disposição por aqui. Se preferir, posso lhe enviar um diagnóstico gratuito do perfil do seu negócio, sem compromisso.",
  "seg": "{saludo} Meu nome é Federico, da La Visual MK. Estou entrando em contato para saber se você conseguiu ver minha mensagem sobre o seu negócio.\n\nSe preferir, posso lhe enviar um exemplo do que faríamos. Fico à disposição para qualquer dúvida.",
@@ -453,36 +512,48 @@ const DEF = {
  "contacto": "{saludo} Meu nome é Federico, da La Visual MK. Foi um prazer conversar com você.\n\nSugiro salvar meu contato para facilitar nossa comunicação: {tel}.\n\nSite: {sitio}",
  "mat": "{saludo} Para darmos início ao trabalho com o seu negócio, solicito o envio dos seguintes itens:\n\n• Logo e cores da marca\n• Fotos e vídeos que deseja utilizar\n• @ do Instagram (e o acesso, se for o caso)\n• Principal promoção ou serviço a ser destacado\n• WhatsApp, endereço e horário de atendimento\n\nAssim que recebermos o material, daremos início ao trabalho."
 };
+const DEF_ES = {
+ "primer": "{saludo} Mi nombre es Federico, de La Visual MK.\n\nQuería hacerte una pregunta: {pregunta}\n\n{solucion}\n\nPodés conocer un poco de nuestro trabajo en {sitio}.\n\nSi te interesa, quedo a disposición por acá. Si preferís, puedo enviarte un diagnóstico gratuito del perfil de tu negocio, sin compromiso.",
+ "seg": "{saludo} Mi nombre es Federico, de La Visual MK. Te escribo para saber si pudiste ver mi mensaje sobre tu negocio.\n\nSi preferís, puedo enviarte un ejemplo de lo que haríamos. Quedo a disposición para cualquier duda.",
+ "oferta": "{saludo} ¡Me alegra que te haya gustado! Puedo enviarte una propuesta por escrito, con lo que tiene sentido para tu negocio y los valores correspondientes.\n\nSi preferís, podemos coordinar una charla de 10 minutos, por acá o por llamada. ¿Qué horario te queda mejor?",
+ "contacto": "{saludo} Mi nombre es Federico, de La Visual MK. Fue un gusto charlar con vos.\n\nTe sugiero guardar mi contacto para facilitar nuestra comunicación: {tel}.\n\nSitio: {sitio}",
+ "mat": "{saludo} Para dar inicio al trabajo con tu negocio, te pido que me envíes lo siguiente:\n\n• Logo y colores de la marca\n• Fotos y videos que querés usar\n• @ del Instagram (y el acceso, si corresponde)\n• Principal promoción o servicio a destacar\n• WhatsApp, dirección y horario de atención\n\nApenas recibamos el material, empezamos a trabajar."
+};
+const DEFS = {pt:DEF, es:DEF_ES};
+/* las ediciones guardadas en plantillas_whatsapp usan la clave tal cual para portugués ("primer") y con sufijo _es para español ("primer_es") */
+const tkey = (k,l) => l==='es' ? k+'_es' : k;
 let OVR = {};
-let PL = {}, SV = [];
+let PLS = {pt:{}, es:{}}, SV = [];
 const BASEV = ["saludo", "negocio", "contacto", "sitio", "tel", "pregunta", "solucion"];
-const money = (n,m) => (m==='USD' ? 'USD ' : 'R$ ') + Number(n).toLocaleString('pt-BR',{maximumFractionDigits:2});
+const money = (n,m) => (m==='USD' ? 'USD ' : m==='ARS' ? '$ ' : 'R$ ') + Number(n).toLocaleString('pt-BR',{maximumFractionDigits:2});
 const promoOn = x => x.precio_promo != null && (!x.promo_hasta || x.promo_hasta >= hoy());
-function priceTxt(x, v){
+function priceTxt(x, v, l){
   let t = money(v, x.moneda);
   if (x.precio_max != null && Number(v) === Number(x.precio)) t += ' a ' + money(x.precio_max, x.moneda);
-  if (x.desde) t = 'a partir de ' + t;
+  if (x.desde) t = (l==='es' ? 'desde ' : 'a partir de ') + t;
   if (x.periodo) t += '/' + x.periodo;
   return t;
 }
 async function loadPrecios(){
   const {data,error} = await sb.from('servicios_precios').select('*').eq('activo',true).order('orden');
   if (error) throw error;
-  SV = data || []; const o = {};
-  SV.forEach(x => { const c = x.codigo;
-    o[c+'_nombre'] = x.nombre;
-    if (x.precio != null) o[c+'_precio_normal'] = priceTxt(x, Number(x.precio));
-    if (promoOn(x)){ o[c+'_precio_promo'] = priceTxt(x, Number(x.precio_promo)); o[c+'_precio'] = o[c+'_precio_promo'];
-      if (x.promo_hasta) o[c+'_promo_hasta'] = x.promo_hasta.split('-').reverse().join('/'); }
-    else if (x.precio != null) o[c+'_precio'] = o[c+'_precio_normal'];
-    o[c+'_incluye'] = (x.incluye||'').split(' · ').map(t => t.trim()).filter(Boolean).map(t => '• '+t).join('\n');
+  SV = data || []; const out = {pt:{}, es:{}};
+  ['pt','es'].forEach(l => { const o = out[l];
+    SV.forEach(x => { const c = x.codigo;
+      o[c+'_nombre'] = x.nombre;
+      if (x.precio != null) o[c+'_precio_normal'] = priceTxt(x, Number(x.precio), l);
+      if (promoOn(x)){ o[c+'_precio_promo'] = priceTxt(x, Number(x.precio_promo), l); o[c+'_precio'] = o[c+'_precio_promo'];
+        if (x.promo_hasta) o[c+'_promo_hasta'] = x.promo_hasta.split('-').reverse().join('/'); }
+      else if (x.precio != null) o[c+'_precio'] = o[c+'_precio_normal'];
+      o[c+'_incluye'] = (x.incluye||'').split(' · ').map(t => t.trim()).filter(Boolean).map(t => '• '+t).join('\n');
+    });
   });
-  PL = o; VNAMES = BASEV.concat(Object.keys(o)); mHelp();
+  PLS = out; VNAMES = BASEV.concat(Object.keys(out.pt)); mHelp();
 }
-const VARS = r => ({...PL, saludo:hi(r), negocio:r.negocio||'', contacto:r.contacto||'', sitio:SITE, tel:TEL, pregunta:gap(r)[0], solucion:gap(r)[1]});
+const VARS = (r,l) => ({...PLS[l], saludo:hi(r,l), negocio:r.negocio||'', contacto:r.contacto||'', sitio:SITE, tel:TEL, pregunta:gap(r,l)[0], solucion:gap(r,l)[1]});
 let VNAMES = BASEV.slice();
-const rend = (t,r) => { const v = VARS(r); return t.replace(/\{(\w+)\}/g,(m,k) => k in v ? v[k] : m); };
-const tplTxt = (k,r) => rend(OVR[k] ?? DEF[k], r);
+const rend = (t,r,l) => { l = l||'pt'; const v = VARS(r,l); return t.replace(/\{(\w+)\}/g,(m,k) => k in v ? v[k] : m); };
+const tplTxt = (k,r,l) => rend(OVR[tkey(k,l)] ?? DEFS[l||'pt'][k], r, l);
 async function loadTpl(){ const {data} = await sb.from('plantillas_whatsapp').select('clave,texto'); OVR = Object.fromEntries((data||[]).map(x => [x.clave,x.texto])); }
 /* plantilla por defecto: si por ese canal aún no le escribiste, primer mensaje */
 function tplDef(r,c){
@@ -527,7 +598,7 @@ function setCanal(c){
 function openSocial(r,c,handle){
   waRow = r; waNum = null; waHandle = handle; setCanal(c);
   $('watitle').textContent = (c==='ig'?'Instagram':'Facebook')+' · '+r.negocio+' ('+(c==='ig'?'@':'')+handle+')';
-  $('watpl').value = tplDef(r,c);
+  $('watpl').value = tplDef(r,c); $('walang').value = langDe(r);
   fillWa(); $('dwa').showModal();
 }
 function socialBtns(r){
@@ -561,14 +632,14 @@ $('socOk').onclick = async () => {
   openSocial(r,c,h);
 };
 let waRow = null, waNum = null;
-function fillWa(){ $('watext').value = tplTxt($('watpl').value, waRow); }
+function fillWa(){ $('watext').value = tplTxt($('watpl').value, waRow, $('walang').value); }
 function openWa(r,num,tpl){
   waRow = r; waNum = num; setCanal('wa');
   $('watitle').textContent = 'WhatsApp · '+r.negocio;
-  $('watpl').value = tpl || tplDef(r,'wa');
+  $('watpl').value = tpl || tplDef(r,'wa'); $('walang').value = langDe(r);
   fillWa(); $('dwa').showModal();
 }
-$('watpl').onchange = fillWa;
+$('watpl').onchange = fillWa; $('walang').onchange = fillWa;
 $('waCancel').onclick = () => $('dwa').close();
 $('waGo').onclick = async () => {
   const txt = $('watext').value, canalEnv = waCanal;
@@ -597,6 +668,7 @@ $('waGo').onclick = async () => {
 
 /* editor de mensajes */
 const SAMPLE = {negocio:'Negocio Ejemplo', contacto:'Maria Silva', servicio_ofrecido:''};
+const mL = () => $('mlang').value;
 const VHELP = {"saludo": "Saludo con el nombre del contacto. Ej: \"Oi, Maria, tudo bem?\" (sin nombre: \"Oi, tudo bem?\")", "negocio": "Nombre del negocio del cliente", "contacto": "Nombre completo del contacto (dueño)", "sitio": "Tu sitio web (lavisualmk.alastecno.com)", "tel": "Tu teléfono de contacto (+55 48 99118-0841)", "pregunta": "Pregunta inicial que cambia según el servicio ofrecido al cliente", "solucion": "Explicación del servicio que cambia según el servicio ofrecido al cliente"};
 function mHelp(){
   const el = $('mvars'); el.textContent = '';
@@ -620,23 +692,23 @@ function mHelp(){
     seen[g].forEach(x => { const d = document.createElement('div'); d.style.margin = '8px 0';
       const b = document.createElement('b'); b.textContent = x.nombre + (promoOn(x) ? ' · EN PROMO' : ''); d.appendChild(b);
       const sub = document.createElement('div');
-      ['nombre','precio','precio_normal','precio_promo','promo_hasta','incluye'].filter(k => (x.codigo+'_'+k) in PL).forEach(k => sub.appendChild(btn(x.codigo+'_'+k)));
+      ['nombre','precio','precio_normal','precio_promo','promo_hasta','incluye'].filter(k => (x.codigo+'_'+k) in PLS.pt).forEach(k => sub.appendChild(btn(x.codigo+'_'+k)));
       d.appendChild(sub); det.appendChild(d); });
   });
   el.appendChild(det);
 }
 mHelp();
-function mPrev(){ $('mprev').textContent = rend($('mtext').value, SAMPLE); }
+function mPrev(){ $('mprev').textContent = rend($('mtext').value, SAMPLE, mL()); }
 function mLoad(){
-  const k = $('mkey').value;
-  $('mtext').value = OVR[k] ?? DEF[k];
+  const k = tkey($('mkey').value, mL());
+  $('mtext').value = OVR[k] ?? DEFS[mL()][$('mkey').value];
   $('mmsg').textContent = OVR[k] !== undefined ? 'Versión editada por ti.' : 'Versión original.'; $('mmsg').className = 'msg';
   mPrev();
 }
-$('mkey').onchange = mLoad;
+$('mkey').onchange = mLoad; $('mlang').onchange = mLoad;
 $('mtext').oninput = mPrev;
 $('mSave').onclick = async () => {
-  const k = $('mkey').value, t = $('mtext').value.trim();
+  const k = tkey($('mkey').value, mL()), t = $('mtext').value.trim();
   if (!t){ $('mmsg').textContent = 'El mensaje no puede quedar vacío (usa Restaurar original).'; $('mmsg').className = 'msg er'; return; }
   const bad = [...t.matchAll(/\{(\w+)\}/g)].map(x => x[1]).filter(x => !VNAMES.includes(x));
   const {error} = await sb.from('plantillas_whatsapp').upsert({clave:k, texto:t, updated_at:new Date().toISOString()});
@@ -646,7 +718,7 @@ $('mSave').onclick = async () => {
   $('mmsg').className = 'msg ' + (bad.length ? 'er' : 'ok');
 };
 $('mReset').onclick = async () => {
-  const k = $('mkey').value;
+  const k = tkey($('mkey').value, mL());
   if (!confirm('¿Volver al texto original de este mensaje?')) return;
   const {error} = await sb.from('plantillas_whatsapp').delete().eq('clave',k);
   if (error){ $('mmsg').textContent = error.message; $('mmsg').className = 'msg er'; return; }
@@ -727,9 +799,11 @@ $('pDel').onclick = async () => {
 };
 
 /* formulario (popup) */
+function setPaisForm(){ const o = ORIGENES[$('pais').value] || ORIGENES.BR; $('distLab').textContent = 'Distancia desde '+o.corto+' (km)'; }
 function openForm(r){
   editId = r ? r.id : null; editRow = r || null;
   FIELDS.forEach(f => $(f).value = r ? (r[f] ?? '') : '');
+  $('paisBox').hidden = !HAS_PAIS; $('pais').value = r ? paisDe(r) : (HAS_PAIS && fPais!=='todos' ? fPais : 'BR'); setPaisForm();
   if (!r){ $('canal').value='whatsapp'; $('estado').value='pendiente'; $('fecha_visita').value = hoy(); }
   CHS.forEach(c => $(c+'_etapa').value = r ? (r[c+'_etapa'] || '') : '');
   $('chBox').hidden = !HAS_CH;
@@ -738,8 +812,9 @@ function openForm(r){
   $('fmsg').textContent = '';
   $('dlg').showModal();
 }
+$('pais').onchange = setPaisForm;
 $('btnContacto').onclick = () => {
-  const n = phone($('telefono').value.trim(), $('tel_tipo').value);
+  const n = phone($('telefono').value.trim(), $('tel_tipo').value, $('pais').value);
   if (!n || !n.mobile){ $('fmsg').textContent = 'Escribe un celular válido en Teléfono (con DDD) y marca el tipo WhatsApp.'; $('fmsg').className = 'msg er'; return; }
   $('fmsg').textContent = '';
   openWa({negocio:$('negocio').value.trim() || 'seu negócio', contacto:$('contacto').value.trim(), estado:'nuevo'}, n.num, 'contacto');
@@ -757,9 +832,10 @@ const sTxt = () => ($('negocio').value.trim()+' '+$('ciudad').value.trim()).trim
 $('btnSIg').onclick = () => { if (!$('negocio').value.trim()){ $('fmsg').textContent='Escribe el nombre del negocio.'; $('fmsg').className='msg er'; return; } $('fmsg').textContent=''; gsearch('site:instagram.com '+sTxt()); };
 $('btnSFb').onclick = () => { if (!$('negocio').value.trim()){ $('fmsg').textContent='Escribe el nombre del negocio.'; $('fmsg').className='msg er'; return; } $('fmsg').textContent=''; gsearch('site:facebook.com '+sTxt()); };
 $('btnSTel').onclick = () => {
-  const n = phone($('telefono').value.trim(), $('tel_tipo').value);
+  const n = phone($('telefono').value.trim(), $('tel_tipo').value, $('pais').value);
   if (!n){ $('fmsg').textContent = 'Escribe un teléfono válido (con DDD).'; $('fmsg').className = 'msg er'; return; }
   $('fmsg').textContent = '';
+  if ($('pais').value === 'AR'){ const na = n.num.replace(/^549?/,''); gsearch('"'+n.num+'" OR "+54 '+na+'" OR "'+na+'"'); return; }
   const d = n.num.slice(2), ddd = d.slice(0,2), r = d.slice(2), f = r.slice(0,-4)+'-'+r.slice(-4);
   gsearch('"'+d+'" OR "('+ddd+') '+f+'" OR "'+ddd+' '+f+'" OR "'+n.num+'"');
 };
@@ -768,6 +844,7 @@ $('btnCancel').onclick = () => $('dlg').close();
 $('btnSave').onclick = async () => {
   const p = {};
   FIELDS.forEach(f => { const v = $(f).value.trim(); p[f] = v===''?null:v; });
+  if (HAS_PAIS) p.pais = $('pais').value;
   if (p.instagram){ const u = igUser(p.instagram); if (u) p.instagram = '@'+u; }
   p.hablo_con_dueno = $('hablo_con_dueno').checked;
   if (HAS_CH) CHS.forEach(c => {
@@ -793,7 +870,7 @@ async function del(r){
 /* datos para Claude */
 function buildMd(){
   const L = [], n = e => rows.filter(r => r.estado===e).length;
-  L.push('# La Visual MK · Prospectos (radio 50 km desde Imbituba)','Generado: '+new Date().toLocaleString('es-AR',{timeZone:'America/Sao_Paulo'})+' (Brasil)',
+  L.push('# La Visual MK · Prospectos (Brasil: radio 50 km desde Rua Manoel Domingo Maciel 250, Arroio, Imbituba · Argentina: radio 50 km desde Pintos 1960, Banfield)','Generado: '+new Date().toLocaleString('es-AR',{timeZone:'America/Sao_Paulo'})+' (Brasil)',
     'Total: '+rows.length+' · '+ESTADOS.map(e => e+' '+n(e)).join(' · '),'');
   const h = hoy(), seg = rows.filter(r => r.fecha_seguimiento && !['cerrado','rechazado'].includes(r.estado)).sort((a,b) => a.fecha_seguimiento.localeCompare(b.fecha_seguimiento));
   L.push('## Seguimientos');
@@ -803,7 +880,7 @@ function buildMd(){
   const f = (k,v) => v!==null && v!=='' && v!==undefined ? '- '+k+': '+v : null;
   rows.slice().sort((a,b) => (b.fecha_visita||'').localeCompare(a.fecha_visita||'')).forEach(r => {
     L.push('','### '+r.negocio+' — '+r.estado);
-    [f('Fecha',r.fecha_visita),f('Canal',r.canal),f('Rubro',r.rubro),f('Contacto',r.contacto),f('Teléfono',r.telefono),f('Tipo de teléfono',r.tel_tipo),f('Instagram',r.instagram),f('Facebook',r.facebook),f('Ciudad',r.ciudad),f('Distancia (km)',r.distancia_km),f('Web',r.web),f('Fuente',r.fuente),f('Dirección',r.direccion),
+    [f('Fecha',r.fecha_visita),f('Canal',r.canal),f('Rubro',r.rubro),f('Contacto',r.contacto),f('Teléfono',r.telefono),f('Tipo de teléfono',r.tel_tipo),f('Instagram',r.instagram),f('Facebook',r.facebook),f('País',HAS_PAIS?PAISN[paisDe(r)]:null),f('Ciudad',r.ciudad),f('Distancia (km)',r.distancia_km),f('Web',r.web),f('Fuente',r.fuente),f('Dirección',r.direccion),
      '- Habló con el dueño: '+(r.hablo_con_dueno?'sí':'no'),f('Contactado por canal',chParts(r).join(' · ')),f('Servicio ofrecido',r.servicio_ofrecido),f('Qué dijo',r.que_dijo),f('Objeción',r.objecion),
      f('Próximo paso',r.proximo_paso),f('Seguimiento',r.fecha_seguimiento),f('Notas',r.notas)].filter(Boolean).forEach(x => L.push(x));
   });
@@ -820,8 +897,8 @@ $('btnDown').onclick = () => {
 };
 
 /* buscar clientes nuevos (rutina para pegar en el chat) */
-const CADENAS = ['Koch','Angeloni','Giassi','Fort Atacadista','Atacadão','Comper','Bistek','Cooper','Havan','Magazine Luiza','Casas Bahia','Lojas Americanas','Renner','C&A','Riachuelo','Shell','Ipiranga','Petrobras / BR Mania','Ale','Raízen','Panvel','Drogasil','Droga Raia','Farmácias Associadas','Sicredi','Bradesco','Banco do Brasil','Caixa','Itaú','Santander','Correios','McDonald\'s','Burger King','Subway','Bob\'s','Habib\'s','O Boticário','Natura','Leroy Merlin','Tigre'];
-const RUBROS = {
+const CADENAS_BR = ['Koch','Angeloni','Giassi','Fort Atacadista','Atacadão','Comper','Bistek','Cooper','Havan','Magazine Luiza','Casas Bahia','Lojas Americanas','Renner','C&A','Riachuelo','Shell','Ipiranga','Petrobras / BR Mania','Ale','Raízen','Panvel','Drogasil','Droga Raia','Farmácias Associadas','Sicredi','Bradesco','Banco do Brasil','Caixa','Itaú','Santander','Correios','McDonald\'s','Burger King','Subway','Bob\'s','Habib\'s','O Boticário','Natura','Leroy Merlin','Tigre'];
+const RUBROS_BR = {
  'Belleza y bienestar':['salão de beleza','barbearia','estética / spa','manicure e nail designer','sobrancelhas e cílios','tatuagem e piercing','massagem e terapias'],
  'Salud':['odontologia','clínica médica e especialistas','fisioterapia','psicologia','nutrição','óptica','laboratório e exames'],
  'Fitness y deporte':['academia','pilates','funcional e crossfit','artes marciais e dança','personal trainer'],
@@ -833,19 +910,46 @@ const RUBROS = {
  'Automotriz':['oficina mecânica','auto elétrica','lava-jato e estética automotiva','autopeças','revenda de veículos','moto peças e oficina'],
  'Servicios':['advocacia','contabilidade','escola e cursos','idiomas e música','fotografia e filmagem','gráfica e comunicação visual','eventos, buffet e festas','limpeza e serviços gerais','assistência técnica e informática','seguros e despachante']
 };
+const CADENAS_AR = ['Carrefour','Coto','Disco','Jumbo','Día','Walmart','Changomás','Vea','La Anónima','YPF','Shell','Axion','Puma','Farmacity','Farmacias del Pueblo','Banco Nación','Banco Provincia','Banco Galicia','Santander','BBVA','Banco Macro','HSBC','ICBC','Correo Argentino','OCA','Andreani','McDonald\'s','Burger King','Mostaza','Starbucks','Havanna','Subway','Freddo','Grido','Easy','Sodimac','Falabella','Frávega','Musimundo','Garbarino','Cetrogar','Rapipago','Pago Fácil','Mercado Libre'];
+const RUBROS_AR = {
+ 'Belleza y bienestar':['peluquería','barbería','estética y spa','manicuría y uñas esculpidas','cejas y pestañas','tatuajes y piercing','masajes y terapias'],
+ 'Salud':['odontología','consultorio médico y especialistas','kinesiología','psicología','nutrición','óptica','laboratorio y análisis'],
+ 'Fitness y deporte':['gimnasio','pilates','funcional y crossfit','artes marciales y baile','personal trainer'],
+ 'Mascotas':['veterinaria','pet shop','peluquería canina'],
+ 'Gastronomía':['restaurante','hamburguesería','pizzería','cafetería y confitería','panadería y pastelería','bar y cervecería','heladería','rotisería y food truck'],
+ 'Turismo':['hotel y alojamiento','agencia de viajes y excursiones','alquiler temporario','escuela de deportes'],
+ 'Inmuebles y construcción':['inmobiliaria','corredor inmobiliario','constructora e ingeniería','arquitectura e interiorismo','corralón y materiales de construcción','carpintería y muebles a medida','vidriería y herrería'],
+ 'Comercio':['indumentaria femenina','indumentaria masculina e infantil','calzado','regalos y decoración','joyería y bijouterie','florería','librería y papelería','celulares y electrónica','muebles y electrodomésticos','dietética y productos naturales','forrajería y agropecuaria'],
+ 'Automotriz':['taller mecánico','electricidad del automotor','lavadero y estética automotor','repuestos','concesionaria y venta de autos','motos: repuestos y taller'],
+ 'Servicios':['estudio jurídico','estudio contable','escuela y cursos','idiomas y música','fotografía y filmación','imprenta y gráfica','eventos y salones de fiesta','limpieza y servicios generales','servicio técnico e informática','seguros y gestoría']
+};
 let busq = [];
 const vacia = b => Number(b.encontrados)===0 && Number(b.nuevos)===0;
 const valida = b => !vacia(b);
+const bPais = () => ($('bOrigen') && $('bOrigen').value) || 'BR';
+const bO = () => ORIGENES[bPais()] || ORIGENES.BR;
+const bAct = () => busq.filter(b => (b.pais || 'BR') === bPais());
+const rubrosAct = () => bPais()==='AR' ? RUBROS_AR : RUBROS_BR;
+const cadenasAct = () => bPais()==='AR' ? CADENAS_AR : CADENAS_BR;
+(function(){
+  const s = $('bOrigen');
+  Object.values(ORIGENES).forEach(o => { const op = document.createElement('option'); op.value = o.pais; op.textContent = o.nombre+' · '+o.label; s.appendChild(op); });
+  try { const g = localStorage.getItem('lv_origen'); if (g && ORIGENES[g]) s.value = g; } catch (_) {}
+})();
 async function bLoad(){
   const {data,error} = await sb.from('lv_busquedas').select('*').order('km_desde',{ascending:true});
   if (error){ $('bmsg').textContent = 'No se pudo leer el historial: '+error.message; $('bmsg').className='msg er'; return; }
   busq = data; bRender();
 }
-function bTope(){ return busq.filter(b => b.rubro==='todos' && valida(b)).reduce((m,b) => Math.max(m,Number(b.km_hasta)),0); }
+function bTope(){ return bAct().filter(b => b.rubro==='todos' && valida(b)).reduce((m,b) => Math.max(m,Number(b.km_hasta)),0); }
 function bRender(){
+  const o = bO(), mx = o.maxKm, act = bAct();
   const h = $('bhist'); h.textContent = '';
-  if (!busq.length){ const p = document.createElement('p'); p.textContent = 'Todavía no hay búsquedas registradas.'; h.appendChild(p); }
-  busq.forEach(b => {
+  if (busq.length && !Object.prototype.hasOwnProperty.call(busq[0],'pais')){
+    const w = document.createElement('p'); w.className = 'msg er'; w.textContent = 'Falta ejecutar migracion_pais.sql en Supabase para separar las búsquedas por país.'; h.appendChild(w);
+  }
+  if (!act.length){ const p = document.createElement('p'); p.textContent = 'Todavía no hay búsquedas registradas para '+o.nombre+' ('+o.corto+').'; h.appendChild(p); }
+  act.forEach(b => {
     const d = document.createElement('div'); d.className = 'it';
     const t = document.createElement('b'); t.textContent = b.rubro+' · '+Number(b.km_desde)+' a '+Number(b.km_hasta)+' km';
     const m = document.createElement('small');
@@ -853,67 +957,85 @@ function bRender(){
     d.appendChild(t); d.appendChild(m); h.appendChild(d);
   });
   const tope = bTope(), msg = $('bsug');
-  if (tope >= 50){ msg.textContent = 'Radio de 50 km completo para "todos". Si quieres, amplía el máximo.'; msg.className = 'msg ok'; }
+  if (tope >= mx){ msg.textContent = 'Radio de '+mx+' km completo para "todos" desde '+o.corto+'. Si quieres, amplía el máximo.'; msg.className = 'msg ok'; }
   else {
-    msg.textContent = 'Siguiente anillo sugerido: '+tope+' a '+Math.min(tope+5,50)+' km.'; msg.className = 'msg ok';
-    if (!$('bDesde').value) { $('bDesde').value = tope; $('bHasta').value = Math.min(tope+5,50); }
+    msg.textContent = 'Siguiente anillo sugerido desde '+o.corto+': '+tope+' a '+Math.min(tope+5,mx)+' km.'; msg.className = 'msg ok';
+    if (!$('bDesde').value) { $('bDesde').value = tope; $('bHasta').value = Math.min(tope+5,mx); }
   }
   bTxt();
 }
 function bRubro(){ return $('bRubro').value || 'todos'; }
 function bFillRubros(){
   const sel = $('bRubro'), cur = sel.value || 'todos', d = Number($('bDesde').value), hh = Number($('bHasta').value), ok = hh > d;
-  const hecho = r => ok && busq.some(b => valida(b) && b.rubro===r && d < Number(b.km_hasta) && hh > Number(b.km_desde));
+  const act = bAct();
+  const hecho = r => ok && act.some(b => valida(b) && b.rubro===r && d < Number(b.km_hasta) && hh > Number(b.km_desde));
   sel.textContent = '';
   const add = (par,v,t) => { const o = document.createElement('option'); o.value = v; o.textContent = (hecho(v)?'✓ ':'')+t; par.appendChild(o); };
   add(sel,'todos','Todos (búsqueda general)');
   let tot = 0, hechos = 0;
-  Object.entries(RUBROS).forEach(([g,list]) => {
+  Object.entries(rubrosAct()).forEach(([g,list]) => {
     const og = document.createElement('optgroup'); og.label = g;
     list.forEach(r => { add(og,r,r); tot++; if (hecho(r)) hechos++; });
     sel.appendChild(og);
   });
   sel.value = cur;
+  if (sel.value !== cur) sel.value = 'todos';
   $('bprog').textContent = ok ? 'En este anillo: '+hechos+' de '+tot+' rubros ya buscados (✓). Los marcados no se pueden repetir.' : '';
   $('bprog').className = 'msg';
 }
-function bSolapa(d,hh){ const r = bRubro(); return busq.find(b => valida(b) && b.rubro===r && d < Number(b.km_hasta) && hh > Number(b.km_desde)); }
+function bSolapa(d,hh){ const r = bRubro(); return bAct().find(b => valida(b) && b.rubro===r && d < Number(b.km_hasta) && hh > Number(b.km_desde)); }
 function bTxt(){
   bFillRubros();
+  const o = bO(), ar = o.pais==='AR';
   const d = Number($('bDesde').value), hh = Number($('bHasta').value), m = $('bmsg'), rb = bRubro();
   if (!(hh > d) || d < 0){ m.textContent = 'Revisa el rango: "hasta" debe ser mayor que "desde".'; m.className = 'msg er'; $('bTxt').value = ''; return false; }
   const s = bSolapa(d,hh);
-  if (s){ m.textContent = 'Ese rango ya se buscó para "'+bRubro()+'" ('+Number(s.km_desde)+' a '+Number(s.km_hasta)+' km). Elige otro anillo u otro rubro.'; m.className = 'msg er'; $('bTxt').value = ''; return false; }
+  if (s){ m.textContent = 'Ese rango ya se buscó para "'+rb+'" desde '+o.corto+' ('+Number(s.km_desde)+' a '+Number(s.km_hasta)+' km). Elige otro anillo u otro rubro.'; m.className = 'msg er'; $('bTxt').value = ''; return false; }
   m.textContent = ''; m.className = 'msg';
-  const bv = busq.filter(valida);
+  const bv = bAct().filter(valida);
   const hist = bv.length ? bv.map(b => '- '+b.rubro+': '+Number(b.km_desde)+' a '+Number(b.km_hasta)+' km ('+new Date(b.created_at).toLocaleDateString('es-AR',{timeZone:'America/Sao_Paulo'})+', '+b.nuevos+' nuevos)').join('\n') : '- (ninguna)';
+  const rubTxt = rb==='todos' ? '"todos"' : '"'+rb+'"';
+  const enAn = locsEnAnillo(o,d,hh), lstAn = enAn.map(l => l.n+' (~'+Math.round(l.km)+' km)').join(', ');
+  const locs = enAn.length
+    ? '3 a 5 localidades de ESTA lista, que ya caen dentro del anillo '+d+'–'+hh+' km (distancia en línea recta desde el centro, calculada de antemano): '+lstAn+'. Usa esas distancias tal cual para distancia_km de cada negocio de esa localidad; solo si el negocio está claramente en otra localidad fuera de la lista, estima la distancia en línea recta desde el centro'
+    : '3 a 5 '+(ar?'barrios o localidades':'localidades')+' que caigan dentro del anillo (no hay ninguna precargada en la lista de la app para este rango; distancia en línea recta aproximada desde las coordenadas del centro)';
+  const mezcla = ar ? 'ej. "comercios [localidad] teléfono"' : 'ej. "comércio [localidad] telefone"';
+  const sinon = ar ? 'con sinónimos en español rioplatense' : 'con sinónimos en portugués';
+  const telFmt = ar
+    ? '+54 9 11 XXXX-XXXX si es celular o +54 11 XXXX-XXXX si es fijo (código de área 11 en el Gran Buenos Aires; el que corresponda si la localidad es de otra zona); vacío \'\' si no hay'
+    : '+55 48 9XXXX-XXXX o fijo +55 48 XXXX-XXXX; vacío \'\' si no hay';
   $('bTxt').value = [
 '# RUTINA SEMANAL · Clientes nuevos para La Visual MK',
-'Supabase: redaqqxoeciycqgjhpbv · tablas lv_prospectos y lv_busquedas.',
-'Centro: Imbituba, SC. Rubro: '+(rb==='todos'?'\"todos\"':'\"'+rb+'\"')+'. Anillo: '+d+' a '+hh+' km.',
+'Supabase: redaqqxoeciycqgjhpbv · tablas lv_prospectos, lv_busquedas, servicios_precios y plantillas_whatsapp.',
+'Centro (domicilio exacto desde donde se miden los km): '+o.label+' ('+o.nombre+', pais = \''+o.pais+'\'; coordenadas '+o.lat+', '+o.lng+'). Distancias siempre en línea recta. Rubro: '+rubTxt+'. Anillo: '+d+' a '+hh+' km.',
 '',
 'REGLAS DE EFICIENCIA (obligatorias)',
-'- Elige tú, sin buscar, 3 a 5 localidades que caigan dentro del anillo (distancia aproximada desde Imbituba). No gastes búsquedas en calcular distancias.',
-'- Máximo 12 búsquedas web en total: 2 o 3 consultas por localidad'+(rb==='todos'?', con rubros mezclados (ej. \"comércio [localidad] telefone\").':', siempre del rubro \"'+rb+'\" (con sinónimos en portugués).'),
-'- No uses web_fetch salvo que sea imprescindible para conseguir un teléfono.',
-'- Objetivo: máximo 25 negocios con teléfono. Al llegar, para de buscar.',
+'- Elige tú, sin buscar, '+locs+'. No gastes búsquedas en calcular distancias.',
+'- Máximo 12 búsquedas web en total: 2 o 3 consultas por localidad'+(rb==='todos' ? ', con rubros mezclados ('+mezcla+').' : ', siempre del rubro "'+rb+'" ('+sinon+').'),
+'- No uses web_fetch salvo que sea imprescindible para confirmar datos de un negocio.',
+'- Objetivo: máximo 25 negocios, tengan o no teléfono. Al llegar, para de buscar.',
 '- Cero narración entre pasos. Trabaja en silencio y reporta solo al final.',
 '- Si aun así el chat se vuelve pesado, trabaja una localidad por vez y avísame cuál falta.',
 '',
-'1. Conexión: ejecuta select id, rubro, km_desde, km_hasta from lv_busquedas. Si falla, detente y pídeme que conecte Supabase. Historial que vio la app al copiar (la base es la fuente real):',
+'1. Conexión: ejecuta select id, pais, rubro, km_desde, km_hasta from lv_busquedas where pais = \''+o.pais+'\'. Si falla, detente y pídeme que conecte Supabase. Historial de '+o.nombre+' que vio la app al copiar (la base es la fuente real):',
 hist,
-'   Las filas con encontrados 0 y nuevos 0 son corridas fallidas: no cuentan como hechas. Si el anillo '+d+'–'+hh+' km (rubro \"'+rb+'\") se solapa con una fila que SÍ tiene resultados, avísame y NO busques.',
-'2. Reservar: INSERT en lv_busquedas (rubro \"'+rb+'\" exactamente así, en minúsculas, km_desde '+d+', km_hasta '+hh+', encontrados 0, nuevos 0) RETURNING id. Antes, si hay una fila vacía (encontrados 0 y nuevos 0) con el mismo rubro y rango, reutiliza su id sin insertar otra; si es una fila vacía que solapa solo en parte, bórrala primero (DELETE) para que la base no bloquee el INSERT.',
-'3. Buscar con los límites de arriba. Solo teléfonos vistos en una fuente; nunca inventar.',
-'4. Excluir: '+CADENAS.join(', ')+', y en general supermercados, combustible, bancos, farmacias en red, franquicias y cadenas nacionales. Si dudas, fuera y lo mencionas.',
-'5. Cargar TODO en un único INSERT multi-fila en lv_prospectos con \"on conflict (tel_norm) where tel_norm <> \'\' do nothing\" y RETURNING negocio, ciudad. No compares antes: la base descarta repetidos. Sin teléfono = no se carga (solo listar).',
-'   Campos: negocio, rubro, telefono (+55 48 9XXXX-XXXX), tel_tipo (vacío = auto), instagram, facebook, web, direccion, ciudad, distancia_km (aprox., número), fuente \"Web (sin verificar)\", estado \"pendiente\", busqueda_id = id del paso 2.',
+'   Las filas con encontrados 0 y nuevos 0 son corridas fallidas: no cuentan como hechas. Si el anillo '+d+'–'+hh+' km (rubro "'+rb+'", pais \''+o.pais+'\') se solapa con una fila DEL MISMO RUBRO Y MISMO PAÍS que SÍ tiene resultados, avísame y NO busques. Filas de otros rubros (incluido "todos") o de otro país no cuentan como solape.',
+'2. Reservar: INSERT en lv_busquedas (rubro "'+rb+'" exactamente así, en minúsculas, pais \''+o.pais+'\', origen \''+o.label.replace(/'/g,"''")+'\', km_desde '+d+', km_hasta '+hh+', encontrados 0, nuevos 0) RETURNING id. Antes, si hay una fila vacía (encontrados 0 y nuevos 0) con el mismo rubro, el mismo país y el mismo rango, reutiliza su id sin insertar otra; si es una fila vacía que solapa solo en parte, bórrala primero (DELETE) para que la base no bloquee el INSERT.',
+'3. Buscar con los límites de arriba. El teléfono es opcional. Solo teléfonos vistos en una fuente; nunca inventar (si no hay o está incompleto, va vacío).',
+'4. Excluir: '+cadenasAct().join(', ')+', y en general supermercados, combustible, bancos, farmacias en red, franquicias y cadenas nacionales. Si dudas, fuera y lo mencionas.',
+'5. Cargar TODO, con o sin teléfono, en un único INSERT multi-fila en lv_prospectos con "on conflict (tel_norm) where tel_norm <> \'\' do nothing" y RETURNING negocio, ciudad. La base descarta teléfonos repetidos, pero no los registros sin teléfono: usa INSERT ... SELECT desde VALUES con WHERE NOT EXISTS que omita los negocios que ya estén en lv_prospectos con el mismo nombre y ciudad (sin distinguir mayúsculas) cuando la fila nueva o la existente no tenga teléfono. No repitas un negocio dentro del mismo INSERT.',
+'   Campos: negocio, rubro, telefono ('+telFmt+'), tel_tipo (vacío = auto), instagram, facebook, web, direccion, ciudad ('+(ar?'localidad o barrio':'localidad')+'), distancia_km (aprox. desde '+o.label+', número), pais \''+o.pais+'\', fuente "Web (sin verificar)", estado "pendiente", busqueda_id = id del paso 2.',
 '6. Cerrar: UPDATE lv_busquedas con encontrados y nuevos (nuevos = filas devueltas por el RETURNING).',
-'7. Reporte de máx. 10 líneas: encontrados, nuevos, repetidos (encontrados − nuevos), excluidos por cadena, sin teléfono, lista de nuevos (negocio, ciudad, km) y siguiente anillo sugerido.'
+'7. Reporte de máx. 10 líneas: encontrados, nuevos, repetidos (encontrados − nuevos), excluidos por cadena, cuántos quedaron sin teléfono, lista de nuevos (negocio, ciudad, km) y siguiente anillo sugerido.'
   ].join('\n');
   return true;
 }
 $('bDesde').oninput = bTxt; $('bHasta').oninput = bTxt; $('bRubro').onchange = bTxt; $('bReload').onclick = bLoad;
+$('bOrigen').onchange = () => {
+  try { localStorage.setItem('lv_origen', bPais()); } catch (_) {}
+  $('bDesde').value = ''; $('bHasta').value = ''; $('bRubro').value = 'todos';
+  bRender();
+};
 $('bCopy').onclick = async () => {
   if (!bTxt()) return;
   try { await navigator.clipboard.writeText($('bTxt').value); $('bmsg').textContent = 'Rutina copiada. Pégala en el chat de Claude.'; $('bmsg').className = 'msg ok'; }

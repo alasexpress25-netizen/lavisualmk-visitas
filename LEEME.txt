@@ -1,0 +1,10 @@
+La Visual MK · Prospectos (PWA)
+1. Ejecuta migracion_pais.sql en el SQL Editor de Supabase (agrega el país Brasil/Argentina; los datos actuales quedan como Brasil).
+2. Sube esta carpeta a tu hosting estático (reemplaza la anterior) y recarga la app.
+Al cambiar index.html, sube VERSION en sw.js para forzar la actualización.
+
+Búsqueda por país: en "Buscar nuevos" elige el origen (Brasil · Rua Manoel Domingo Maciel 250, Arroio, Imbituba, SC / Argentina · Pintos 1960, Banfield, Buenos Aires).
+Los domicilios, sus coordenadas y la lista de localidades de cada origen están en ORIGENES (index.html). La rutina copiada lista solo las localidades que caen en el anillo elegido, con su distancia en línea recta.
+Los teléfonos de Argentina se guardan como +54 9 11 XXXX-XXXX (celular) o +54 11 XXXX-XXXX (fijo).
+
+Idioma de los mensajes: al enviar (WhatsApp/Instagram/Facebook) y en Mensajes puedes elegir Português o Español. Por defecto: Brasil = português, Argentina = español. Las ediciones en español se guardan con la clave *_es en plantillas_whatsapp (no hace falta migración).
